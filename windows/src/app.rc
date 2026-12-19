@@ -1,0 +1,13 @@
+#include <windows.h>
+1 24 "app.manifest"
+#pragma code_page(65001)
+101 DIALOGEX 0,0,222,83
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_CENTER
+CAPTION "Aurora · 天气"
+FONT 9, "Microsoft YaHei UI"
+BEGIN
+    LTEXT "输入城市名，按 Open-Meteo 的首个匹配查询。", -1, 10, 8, 204, 13
+    EDITTEXT 101, 10, 24, 200, 16, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "查询", IDOK, 100, 54, 52, 18
+    PUSHBUTTON "取消", IDCANCEL, 158, 54, 52, 18
+END
