@@ -1,0 +1,15 @@
+/* Leave the original ActivitiesButton and WorkspaceIndicators in place. */
+#panel .panel-button#panelActivities, #panel:overview .panel-button#panelActivities {
+  background-image: url("ubuntu.svg");
+  background-size: 26px 26px;
+  width: 28px;
+  -natural-hpadding: 7px;
+  -minimum-hpadding: 4px;
+}
+#panel .panel-button#panelActivities StBoxLayout { padding: 0; spacing: 0; }
+#panel .panel-button#panelActivities .workspace-dot,
+#panel .panel-button#panelActivities:overview .workspace-dot,
+#panel:overview .panel-button#panelActivities .workspace-dot {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}

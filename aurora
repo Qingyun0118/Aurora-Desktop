@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 import desktop as desk
+import upgrade
 
 
 @contextmanager
@@ -22,22 +23,38 @@ def main():
     parser = argparse.ArgumentParser(description='Aurora Desktop · 外观与壁纸')
     parser.add_argument('action', choices=['apply', 'status', 'toggle', 'light', 'dark',
                                          'wallpapers', 'wallpaper', 'restore-pair',
-                                         'refresh-icons', 'restore'])
+                                         'refresh-icons', 'restore', 'settings', 'weather', 'dock',
+                                         'accent', 'gdm-install', 'gdm-restore', 'rollback'])
     parser.add_argument('image', nargs='?', type=Path)
     args = parser.parse_args()
     if os.getuid() == 0:
         parser.error('请以桌面用户运行，不要使用 sudo。')
     if args.action == 'wallpaper' and not args.image:
         parser.error('请输入图片路径。')
-    if args.action == 'wallpapers':
+    if args.action in ('wallpapers', 'settings', 'weather', 'dock'):
         desk.active()
         from picker import run
-        return run(lock)
+        if args.action != 'wallpapers':
+            upgrade.config()
+        return run(lock, args.action)
+    if args.action == 'accent' and args.image is None:
+        parser.error('请输入强调色名称，如 ./aurora accent blue')
     with lock():
         if args.action == 'apply':
             desk.apply()
+            upgrade.install()
         elif args.action == 'status':
-            return 0 if desk.status() else 1
+            import gdm
+            print('GDM', 'Aurora' if gdm.active() else '系统主题')
+            return 0 if all([desk.status(), upgrade.status()]) else 1
+        elif args.action == 'accent':
+            key = str(args.image).lower()
+            upgrade.configure(accent='grey' if key in ('gray', 'slate') else key)
+        elif args.action == 'rollback':
+            upgrade.rollback()
+        elif args.action in ('gdm-install', 'gdm-restore'):
+            import gdm
+            gdm.change(args.action.split('-')[1])
         elif args.action in ('light', 'dark', 'toggle'):
             choice = args.action
             if choice == 'toggle':

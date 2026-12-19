@@ -89,10 +89,11 @@ def get(schema, key):
 
 
 def update(values):
-    pending = []
+    batches = []
     for schema, fields in values.items():
         s = settings(schema)
         desc = s.props.settings_schema
+        items = []
         for key, value in fields.items():
             if not desc.has_key(key):
                 raise RuntimeError(f'{schema} 缺少 {key}')
@@ -101,14 +102,21 @@ def update(values):
             if not k.range_check(v) or not s.is_writable(key):
                 raise RuntimeError(f'{key} 不允许设置为 {value}')
             if s.get_value(key) != v:
-                pending.append((s, key, v))
-    for s, key, v in pending:
-        if not s.set_value(key, v):
-            raise RuntimeError(f'无法设置 {key}')
+                items.append((key, v))
+        if items:
+            batches.append((schema, s, items))
+    for schema, _, items in batches:
+        writer = Gio.Settings.new(schema)
+        writer.delay()
+        for key, v in items:
+            if not writer.set_value(key, v):
+                raise RuntimeError(f'无法设置 {key}')
+        writer.apply()
     Gio.Settings.sync()
-    for s, key, v in pending:
-        if s.get_value(key) != v:
-            raise RuntimeError(f'写入后核对失败：{key}')
+    for _, s, items in batches:
+        for key, v in items:
+            if s.get_value(key) != v:
+                raise RuntimeError(f'写入后核对失败：{key}')
 
 
 def snapshot(values):
@@ -125,7 +133,7 @@ def snapshot(values):
     return result
 
 
-def restore_values(previous):
+def restore_values(previous, managed=(EXT,)):
     for schema, fields in previous.items():
         s = settings(schema)
         for key, item in fields.items():
@@ -133,10 +141,11 @@ def restore_values(previous):
                 # Do not disable extensions the user installed after Aurora.
                 current = get(schema, key)
                 old = item['value']
-                if [v for v in current if v != EXT] != [v for v in old if v != EXT]:
-                    merged = [v for v in current if v != EXT]
-                    if EXT in old:
-                        merged.insert(old.index(EXT), EXT)
+                if [v for v in current if v not in managed] != [v for v in old if v not in managed]:
+                    merged = [v for v in current if v not in managed]
+                    for index, value in enumerate(old):
+                        if value in managed:
+                            merged.insert(index, value)
                     update({schema: {key: merged}})
                     continue
             if item['user'] is None:
@@ -155,6 +164,9 @@ def mode():
 
 
 def theme_values(choice):
+    if ACTIVE.with_name('v2.json').is_file():
+        import upgrade
+        return upgrade.theme(choice, upgrade.config())
     name = ICONS + '-' + choice.title()
     return {
         INTERFACE: {'gtk-theme': name, 'icon-theme': ICONS + '-' + choice,
@@ -380,6 +392,9 @@ def apply():
 
 
 def restore():
+    if ACTIVE.with_name('v2.json').is_file():
+        import upgrade
+        upgrade.rollback()
     rec = active()
     folder = STATE / rec['backup']
     before = load(folder / 'before.json')
@@ -411,7 +426,11 @@ def status():
         for key, target in fields.items():
             if get(schema, key) != target:
                 errors.append(f'{key} 当前为 {get(schema, key)!r}，预期 {target!r}')
+    import upgrade
+    retired = upgrade.retired_shortcuts()
     for path, target in rec['files'].items():
+        if path in retired and read_file(Path(path))['type'] == 'absent':
+            continue
         if read_file(Path(path)) != target or not Path(path).exists():
             errors.append('文件已变化：' + path)
     if not {EXT, DOCK_EXT}.issubset(running):

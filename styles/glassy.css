@@ -1,0 +1,35 @@
+/* GTK 4. Only Nautilus' main window. Keep native high contrast and layout. */
+@media (prefers-contrast: no-preference) {
+  window.nautilus-window overlay-split-view > .sidebar,
+  window.nautilus-window .sidebar-pane {
+    background: linear-gradient(to bottom,
+      color-mix(in srgb, var(--window-bg-color) 90%, var(--accent-bg-color)),
+      var(--sidebar-bg-color) 58%,
+      color-mix(in srgb, var(--sidebar-bg-color) 95%, var(--accent-bg-color)));
+    border-color: color-mix(in srgb, currentColor 12%, transparent);
+  }
+  window.nautilus-window .sidebar-pane headerbar,
+  window.nautilus-window .sidebar-pane toolbarview > .top-bar,
+  window.nautilus-window .sidebar-pane .navigation-sidebar {
+    background: transparent;
+    box-shadow: none;
+  }
+  window.nautilus-window .content-pane headerbar {
+    background: linear-gradient(to right,
+      color-mix(in srgb, var(--window-bg-color) 90%, var(--accent-bg-color)),
+      var(--headerbar-bg-color) 54%);
+    box-shadow: inset 0 -1px color-mix(in srgb, currentColor 9%, transparent);
+  }
+  window.nautilus-window .navigation-sidebar row {
+    border-radius: 10px;
+    transition: background-color 150ms ease;
+  }
+  window.nautilus-window .navigation-sidebar row:hover {
+    background-color: color-mix(in srgb, currentColor 8%, transparent);
+  }
+  window.nautilus-window .navigation-sidebar row:selected {
+    background-color: color-mix(in srgb, var(--accent-bg-color) 23%, transparent);
+    color: var(--sidebar-fg-color);
+  }
+  window.nautilus-window .nautilus-pathbar { border-radius: 10px; }
+}

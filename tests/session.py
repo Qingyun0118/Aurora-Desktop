@@ -8,6 +8,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, GioUnix, Gtk
 import desktop as desk
+import upgrade
 from build import check_alt
 
 if not desk.status():
@@ -22,8 +23,8 @@ settings = Gtk.Settings.get_default()
 theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
 for key in ['theme-name', 'icon-theme-name', 'cursor-theme-name', 'cursor-theme-size']:
     print(key,settings.get_property('gtk-' + key))
-assert settings.get_property('gtk-theme-name') == desk.ICONS + '-' + desk.mode().title()
-assert settings.get_property('gtk-icon-theme-name') == desk.ICONS + '-' + desk.mode()
+assert settings.get_property('gtk-theme-name') == desk.theme_values(desk.mode())[desk.INTERFACE]['gtk-theme']
+assert settings.get_property('gtk-icon-theme-name') == desk.theme_values(desk.mode())[desk.INTERFACE]['icon-theme']
 assert settings.get_property('gtk-cursor-theme-name') == desk.CURSOR
 assert settings.get_property('gtk-cursor-theme-size') == 24
 for name, (icon, source) in desk.PINS.items():
@@ -33,7 +34,14 @@ for name, (icon, source) in desk.PINS.items():
     assert launcher.get_icon().to_string() == icon
     assert desk.entry(source.read_text(), icon) == path.read_text(), name
     print(name, '图标已替换，启动方式保持原样')
-for name in ['aurora-wallpapers.desktop', 'aurora-toggle.desktop']:
+if upgrade.state().is_file():
+    for old in upgrade.LEGACY_APPS:
+        assert not (desk.APPS / old).exists(), old
+    app = GioUnix.DesktopAppInfo.new(upgrade.MAIN_APP)
+    assert app.should_show()
+    assert set(app.list_actions()) == {'Toggle', 'Wallpapers', 'Dock', 'Weather'}
+    print('Aurora 统一入口及四个右键操作已核对')
+for name in ([upgrade.MAIN_APP] if upgrade.state().is_file() else upgrade.LEGACY_APPS):
     subprocess.run(['desktop-file-validate', str(desk.APPS / name)], check=True)
     assert GioUnix.DesktopAppInfo.new(name).get_filename() == str(desk.APPS / name)
 for name in ['org.gnome.Nautilus','org.gnome.Settings','org.gnome.Ptyxis','org.gnome.Calculator',

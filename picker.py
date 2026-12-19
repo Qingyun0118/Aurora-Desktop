@@ -8,6 +8,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk, Gio, Gdk, GdkPixbuf, GLib
 
 import desktop as desk
+import upgrade
 from gallery import SCENES, image_path
 
 LABELS = {'light': '浅色', 'dark': '深色'}
@@ -22,7 +23,7 @@ def button(title, action, *classes):
 
 
 class Window(Adw.ApplicationWindow):
-    def __init__(self, app, lock):
+    def __init__(self, app, lock, page='wallpapers'):
         super().__init__(application=app, title='Aurora · 选择壁纸',
                          default_width=850, default_height=685)
         self.lock = lock
@@ -103,6 +104,12 @@ class Window(Adw.ApplicationWindow):
             hook = obj.connect('changed::' + key, lambda *_: self.refresh())
             self.subscriptions.append((obj, hook))
         self.connect('close-request', self.close_signals)
+        self.center = None
+        if upgrade.state().is_file():
+            from settings_ui import Center
+            view.set_content(None)
+            self.center = Center(self, view, scroll)
+            self.center.show(page)
         self.refresh()
 
     def close_signals(self, *_):
@@ -113,6 +120,8 @@ class Window(Adw.ApplicationWindow):
 
     def refresh(self):
         choice = desk.mode()
+        if self.center:
+            self.center.sync()
         current = desk.get(desk.BACKGROUND, desk.KEYS[choice])
         self.heading.set_subtitle('当前为' + LABELS[choice] + '模式')
         self.toggle.set_label('切换到' + ('深色' if choice == 'light' else '浅色'))
@@ -169,25 +178,32 @@ class Window(Adw.ApplicationWindow):
     def reset_pair(self, *_):
         self.perform(desk.restore_pair, '已恢复上次的两张壁纸')
 
-    def confirm_restore(self, *_):
-        dialog = Adw.AlertDialog(heading='还原安装前的桌面？',
-            body='这会还原主题、Dock、光标、壁纸和应用图标，并移除 Aurora 入口。项目和备份将保留。')
+    def confirm_restore(self, *_, rollback=False):
+        dialog = Adw.AlertDialog(heading='回退至 Aurora 1.0？' if rollback else '还原安装前的桌面？',
+            body=('这会恢复升级前的桌面和壁纸组合。' if rollback else
+                  '这会还原主题、Dock、光标、壁纸和应用图标，并移除 Aurora 入口。') +
+                 '项目和备份将保留。系统登录主题独立管理，可用 ./aurora gdm-restore 恢复。')
         dialog.add_response('cancel', '取消')
         dialog.add_response('restore', '还原桌面')
         dialog.set_default_response('cancel')
         dialog.set_close_response('cancel')
         dialog.set_response_appearance('restore', Adw.ResponseAppearance.DESTRUCTIVE)
         def response(_, answer):
-            if answer == 'restore' and self.perform(desk.restore, '已还原桌面'):
+            if answer == 'restore' and self.perform(upgrade.rollback if rollback else desk.restore, '已还原桌面'):
                 self.close()
         dialog.connect('response', response)
         dialog.present(self)
 
 
-def run(lock):
-    app = Adw.Application(application_id='local.aurora.Wallpapers')
-    def activate(application):
-        win = application.get_active_window() or Window(application, lock)
+def run(lock, page='wallpapers'):
+    app = Adw.Application(application_id='local.aurora.Wallpapers',
+                          flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+    def command(application, cli):
+        target = cli.get_arguments()[-1]
+        win = application.get_active_window() or Window(application, lock, target)
+        if win.center:
+            win.center.show(target)
         win.present()
-    app.connect('activate', activate)
-    return app.run([sys.argv[0]])
+        return 0
+    app.connect('command-line', command)
+    return app.run([sys.argv[0], page])

@@ -1,0 +1,8 @@
+{
+  "uuid": "aurora-weather@qingyun.local",
+  "name": "Aurora · 天气",
+  "description": "在时钟旁显示手动选择城市的天气。数据来自 Open-Meteo。",
+  "shell-version": ["50"],
+  "session-modes": ["user"],
+  "version": 1
+}

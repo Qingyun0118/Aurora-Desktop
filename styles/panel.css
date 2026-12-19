@@ -1,0 +1,40 @@
+/* Additional GNOME 50 rules, after the existing Dock overlay. */
+#panel {
+  height: 28px;
+  /* Ubuntu 26.04's Yaru declares both of these as !important. */
+  background-color: @tint !important;
+  box-shadow: 0 2px 9px rgba(0, 0, 0, 0.13) !important;
+  transition-duration: 150ms;
+}
+#panel:overview { background-color: transparent !important; box-shadow: none !important; }
+#panel .panel-button {
+  -natural-hpadding: 7px;
+  -minimum-hpadding: 3px;
+  border-radius: 8px;
+  transition-duration: 150ms;
+}
+#panel .panel-button StLabel, #panel .panel-button .clock {
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.74);
+}
+#panel .panel-button StIcon { icon-shadow: 0 1px 3px rgba(0, 0, 0, 0.52); }
+#panel .panel-button:hover, #panel .panel-button:checked {
+  background-color: rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+}
+#panel .panel-button.clock-display:hover .clock,
+#panel .panel-button.clock-display:checked .clock {
+  background-color: rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+  border-radius: 8px;
+}
+.popup-menu-content, .quick-settings {
+  background-color: @menu;
+  border-radius: 17px;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.19);
+}
+.popup-menu-item { border-radius: 9px; transition-duration: 150ms; }
+.popup-menu-item:checked, .quick-toggle:checked, .quick-menu-toggle:checked {
+  background-color: -st-accent-color;
+  color: -st-accent-fg-color;
+}

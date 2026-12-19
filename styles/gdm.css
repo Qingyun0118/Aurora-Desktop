@@ -1,0 +1,21 @@
+/* Included only in the separate GDM resource. */
+#lockDialogGroup {
+  background-color: #1b2339;
+  background-image: url("resource:///org/gnome/shell/theme/aurora-login.png");
+  background-size: cover;
+}
+.login-dialog .user-icon.user-avatar { border-radius: 999px; }
+.login-dialog .login-dialog-prompt-entry,
+.login-dialog .login-dialog-prompt-entry:hover {
+  background-color: rgba(255, 255, 255, 0.25);
+  color: white;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+}
+.login-dialog .login-dialog-prompt-entry:focus {
+  background-color: rgba(255, 255, 255, 0.32);
+  color: white;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.42);
+}
+.login-dialog .login-dialog-prompt-entry StLabel.hint-text { color: rgba(255, 255, 255, 0.93); }
+.login-dialog .login-dialog-user-list-item { border-radius: 20px; }
