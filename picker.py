@@ -69,7 +69,7 @@ class Window(Adw.ApplicationWindow):
             title.add_css_class('heading')
             body.append(title)
             grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
-                               column_spacing=8, row_spacing=8, min_children_per_line=1,
+                               column_spacing=8, row_spacing=8, min_children_per_line=5,
                                max_children_per_line=5)
             body.append(grid)
             for key, (film, scene, style) in SCENES.items():
@@ -79,7 +79,7 @@ class Window(Adw.ApplicationWindow):
                 image = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 480, 260, True)
                 picture = Gtk.Picture(paintable=Gdk.Texture.new_for_pixbuf(image),
                                       content_fit=Gtk.ContentFit.COVER, can_shrink=True)
-                picture.set_size_request(128, 88)
+                picture.set_size_request(112, 72)
                 frame = Gtk.AspectFrame(ratio=1.85, obey_child=False, child=picture)
                 frame.set_overflow(Gtk.Overflow.HIDDEN)
                 frame.add_css_class('card')
@@ -179,9 +179,16 @@ class Window(Adw.ApplicationWindow):
         self.perform(desk.restore_pair, '已恢复上次的两张壁纸')
 
     def confirm_restore(self, *_):
+        import gdm
+        try:
+            gdm_note = ('注意：系统开机登录界面（GDM）当前为 Aurora 主题，个人桌面还原后请在'
+                        '「锁屏与登录」页点击「恢复」，或运行 ./aurora gdm-restore 单独还原。'
+                        if gdm.active() else '系统登录主题当前已是默认状态，无需额外恢复。')
+        except OSError:
+            gdm_note = '系统登录主题独立管理，可用 ./aurora gdm-restore 恢复。'
         dialog = Adw.AlertDialog(heading='还原安装前的桌面？',
-            body='这会还原主题、Dock、光标、壁纸、扩展和应用图标，并移除 Aurora 入口。'
-                 '项目和备份将保留。系统登录主题独立管理，可用 ./aurora gdm-restore 恢复。')
+            body='这会还原主题、Dock、光标、壁纸、GTK 4 样式、扩展和应用图标，并移除 Aurora 入口。'
+                 '项目文件和历史备份将保留。\n\n' + gdm_note)
         dialog.add_response('cancel', '取消')
         dialog.add_response('restore', '还原桌面')
         dialog.set_default_response('cancel')

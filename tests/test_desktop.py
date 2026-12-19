@@ -118,6 +118,18 @@ class DesktopTest(unittest.TestCase):
         self.assertTrue(loc.is_dir())
         self.assertFalse(d.ACTIVE.exists())
 
+    def test_missing_optional_pins(self):
+        missing = {name: (code, self.root / 'nonexistent' / name) for name, (code, _) in d.PINS.items()}
+        self.link.unlink()
+        with patch.object(d, 'PINS', missing):
+            d.apply()
+            self.assertTrue(d.status())
+            d.refresh_launchers()
+            for name in missing:
+                self.assertFalse((self.apps / name).exists())
+            d.restore()
+            self.assertEqual(list(self.apps.iterdir()), [])
+
 
 if __name__ == '__main__':
     unittest.main()

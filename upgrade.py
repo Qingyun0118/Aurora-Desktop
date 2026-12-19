@@ -1,17 +1,41 @@
 """Reversible v1 -> v2 upgrade. GDM has a separate administrator lifecycle."""
 from pathlib import Path
 import json
+import os
 import stat
+import time
 from gi.repository import GLib
 import desktop as d
 import themes
 import weather
 
 WM = 'org.gnome.desktop.wm.preferences'
-LOCK = 'aurora-lock@qingyun.local'
-WEATHER = 'aurora-weather@qingyun.local'
-PREVIEWS = 'aurora-previews@qingyun.local'
+LOCK = 'aurora-lock@aurora-desktop.local'
+WEATHER = 'aurora-weather@aurora-desktop.local'
+PREVIEWS = 'aurora-previews@aurora-desktop.local'
 EXTENSIONS = (LOCK, WEATHER, PREVIEWS)
+EXT_PREFIXES = ('aurora-lock@', 'aurora-weather@', 'aurora-previews@')
+
+
+def is_legacy_uuid(uuid):
+    return uuid not in EXTENSIONS and uuid.startswith(EXT_PREFIXES)
+
+
+def legacy_uuids(folder=None):
+    found = set()
+    for key in EXT_KEYS:
+        found.update(x for x in d.get(d.SHELL, key) if is_legacy_uuid(x))
+    ext_root = d.DATA / 'gnome-shell/extensions'
+    if ext_root.is_dir():
+        found.update(p.name for p in ext_root.iterdir() if is_legacy_uuid(p.name))
+    if folder and (folder / 'before.json').is_file():
+        for path in manifest(folder)['files']:
+            parts = Path(path).parts
+            if 'extensions' in parts:
+                idx = parts.index('extensions')
+                if idx + 1 < len(parts) and is_legacy_uuid(parts[idx + 1]):
+                    found.add(parts[idx + 1])
+    return tuple(sorted(found))
 DOCK_OPTIONS = dict(previews=True, preview_delay=250, preview_animation=150,
                     peek=True, peek_delay=400, peek_opacity=15)
 LIMITS = dict(preview_delay=2000, preview_animation=500, peek_delay=2000, peek_opacity=100)
@@ -66,6 +90,7 @@ def unify_launchers(reload_panel=False):
             d.write_file(main, target)
         for path in retiring:
             Path(path).unlink()
+        d.refresh_desktop_db()
         if reload_panel:
             # User Themes reads CSS on a theme-name change. Keep both user tints.
             configure(logo=prefs['logo'])
@@ -204,12 +229,88 @@ def add_previews(prefs):
     print('已将窗口预览加入 Aurora 2.0')
 
 
+def wait_extensions_disabled(uuids):
+    """Wait for GNOME Shell to unload extension stylesheets before deleting files."""
+    if os.environ.get('GSETTINGS_BACKEND') == 'memory':
+        return
+    target = set(uuids)
+    for _ in range(25):
+        try:
+            running = set(d.extensions())
+        except Exception:
+            return
+        if not (running & target):
+            time.sleep(0.25)
+            return
+        time.sleep(0.15)
+
+
+def migrate_extensions():
+    """Migrate older Aurora extension UUIDs to @aurora-desktop.local safely."""
+    prefs = config()
+    folder = d.STATE / prefs['backup']
+    record_path = folder / 'before-ext-uuids.json'
+    if record_path.exists():
+        return
+    old_uuids = legacy_uuids(folder)
+    if not old_uuids:
+        return
+    current_manifest = manifest(folder)['files']
+    legacy_paths = {p: item for p, item in current_manifest.items()
+                    if any(f'/gnome-shell/extensions/{old}/' in p for old in old_uuids)}
+    shell_lists = {k: d.get(d.SHELL, k) for k in EXT_KEYS}
+    new_files = extension_files(EXTENSIONS)
+    serialized = {str(k): v for k, v in new_files.items()}
+    desired_on = [WEATHER, PREVIEWS] + ([LOCK] if prefs['lock'] else [])
+    enabled = [x for x in shell_lists[EXT_KEYS[0]] if x not in old_uuids]
+    enabled = list(dict.fromkeys(enabled + desired_on))
+    disabled = [x for x in shell_lists[EXT_KEYS[1]]
+                if x not in old_uuids and x not in desired_on]
+    if not prefs['lock']:
+        enabled = [x for x in enabled if x != LOCK]
+    original_shell = d.snapshot({d.SHELL: EXT_KEYS})
+    d.save(record_path, dict(files=serialized, removed=list(legacy_paths), settings=original_shell))
+    try:
+        for path, item in new_files.items():
+            d.write_file(path, item)
+        d.update({d.SHELL: {EXT_KEYS[0]: enabled, EXT_KEYS[1]: disabled}})
+        wait_extensions_disabled(old_uuids)
+        for path, item in legacy_paths.items():
+            file = Path(path)
+            if d.read_file(file) == item:
+                file.unlink()
+        for old in old_uuids:
+            directory = d.DATA / 'gnome-shell/extensions' / old
+            if directory.is_dir() and not any(directory.iterdir()):
+                directory.rmdir()
+    except (Exception, KeyboardInterrupt):
+        d.restore_values(original_shell, (*EXTENSIONS, *old_uuids))
+        for path, item in legacy_paths.items():
+            if d.read_file(Path(path))['type'] == 'absent':
+                d.write_file(Path(path), item)
+        for path, item in new_files.items():
+            if d.read_file(path) == item:
+                path.unlink()
+        for ext in EXTENSIONS:
+            directory = d.DATA / 'gnome-shell/extensions' / ext
+            if directory.is_dir() and not any(directory.iterdir()):
+                directory.rmdir()
+        record_path.unlink(missing_ok=True)
+        raise
+    print('已迁移扩展标识至 @aurora-desktop.local（下次重新登录后加载新标识）。')
+
+
 def manifest(folder):
     before = d.load(folder / 'before.json')
     if (folder / 'before-launchers.json').exists():
         before['files'][str(d.APPS / MAIN_APP)] = d.load(folder / 'before-launchers.json')['installed']
     if (folder / 'previews.json').exists():
         before['files'].update(d.load(folder / 'previews.json'))
+    if (folder / 'before-ext-uuids.json').exists():
+        migrated = d.load(folder / 'before-ext-uuids.json')
+        for old_path in migrated['removed']:
+            before['files'].pop(old_path, None)
+        before['files'].update(migrated['files'])
     return before
 
 
@@ -220,6 +321,7 @@ def install():
             add_previews(config())
         if 'buttons' not in config():
             enable_buttons(config())
+        migrate_extensions()
         unify_launchers(reload_panel=True)
         print('Aurora 2.0 已安装，保留当前偏好。')
         return
@@ -291,7 +393,9 @@ def rollback():
     d.save(folder / ('pre-rollback-' + d.stamp() + '.json'),
            dict(prefs=prefs, settings=d.snapshot(before['settings']), gtk=d.read_file(CONFIG),
                 pair=rec['pair'], city=d.read_file(weather.city_path())))
-    d.restore_values(before['settings'], EXTENSIONS)
+    managed = (*EXTENSIONS, *legacy_uuids(folder))
+    d.restore_values(before['settings'], managed)
+    wait_extensions_disabled(managed)
     for path, item in retired_shortcuts().items():
         if d.read_file(Path(path))['type'] == 'absent':
             d.write_file(Path(path), item)
@@ -303,15 +407,19 @@ def rollback():
             file.unlink()
         elif file.exists():
             print('保留后续修改的文件', file)
-    for ext in EXTENSIONS:
+    for ext in managed:
         directory = d.DATA / 'gnome-shell/extensions' / ext
         if directory.is_dir() and not any(directory.iterdir()):
             directory.rmdir()
     d.write_file(weather.city_path(), before['city'])
     d.write_file(weather.CACHE, before['cache'])
+    if (before['cache']['type'] == 'absent' and weather.CACHE.parent.is_dir()
+            and not any(weather.CACHE.parent.iterdir())):
+        weather.CACHE.parent.rmdir()
     rec['pair'] = before['pair']
     d.save(d.ACTIVE, rec)
     state().unlink()
+    d.refresh_desktop_db()
     print('已回退至升级前的 Aurora 1.0，备份保留于', folder)
 
 

@@ -169,6 +169,115 @@ class UpgradeTest(unittest.TestCase):
         for path, data in legacy.items():
             self.assertEqual(d.read_file(Path(path)), data)
 
+    def test_migrate_legacy_extension_uuids(self):
+        u.install()
+        prefs = u.config()
+        folder = d.STATE / prefs['backup']
+        before = d.load(folder / 'before.json')
+        legacy_uuids = tuple(f'{p}legacy.local' for p in u.EXT_PREFIXES)
+        # Rewrite installed extensions into an older @legacy.local layout to simulate an older install.
+        new_files = dict(before['files'])
+        for old_uuid, new_uuid in zip(legacy_uuids, u.EXTENSIONS):
+            old_dir = d.DATA / 'gnome-shell/extensions' / old_uuid
+            new_dir = d.DATA / 'gnome-shell/extensions' / new_uuid
+            old_dir.mkdir(parents=True, exist_ok=True)
+            for file in list(new_dir.iterdir()):
+                old_file = old_dir / file.name
+                item = new_files.pop(str(file))
+                d.write_file(old_file, item)
+                new_files[str(old_file)] = item
+                file.unlink()
+            new_dir.rmdir()
+        before['files'] = new_files
+        d.save(folder / 'before.json', before)
+        d.update({d.SHELL: {u.EXT_KEYS[0]: ['original', d.EXT, *legacy_uuids], u.EXT_KEYS[1]: []}})
+        # Running install() migrates cleanly to @aurora-desktop.local.
+        u.install()
+        enabled = d.get(d.SHELL, u.EXT_KEYS[0])
+        for old_uuid in legacy_uuids:
+            self.assertNotIn(old_uuid, enabled)
+            self.assertFalse((d.DATA / 'gnome-shell/extensions' / old_uuid).exists())
+        for new_uuid in u.EXTENSIONS:
+            self.assertIn(new_uuid, enabled)
+            self.assertTrue((d.DATA / 'gnome-shell/extensions' / new_uuid / 'metadata.json').is_file())
+        self.assertTrue(u.status())
+        u.rollback()
+        for ext in (*u.EXTENSIONS, *legacy_uuids):
+            self.assertNotIn(ext, d.get(d.SHELL, u.EXT_KEYS[0]))
+            self.assertFalse((d.DATA / 'gnome-shell/extensions' / ext).exists())
+
+    def test_full_fresh_ubuntu_apply_mutate_and_restore(self):
+        # Start from a completely clean stock Ubuntu state (no active.json, no WeChat/Zotero).
+        d.ACTIVE.unlink()
+        missing_pins = {name: (code, self.root / 'absent' / name) for name, (code, _) in d.PINS.items()}
+        user_gtk = b'/* user custom gtk4 rule */\n'
+        d.atomic(u.CONFIG, user_gtk)
+        stock_keys = {
+            d.INTERFACE: ['gtk-theme', 'icon-theme', 'cursor-theme', 'cursor-size',
+                          'color-scheme', 'accent-color', 'enable-animations',
+                          'clock-show-date', 'clock-show-weekday', 'clock-format', 'clock-show-seconds'],
+            d.BACKGROUND: ['picture-uri', 'picture-uri-dark', 'picture-options'],
+            d.DOCK: list(d.DOCK_VALUES),
+            d.USER_THEME: ['name'],
+            u.WM: ['button-layout'],
+            d.SHELL: u.EXT_KEYS,
+        }
+        d.update({
+            d.INTERFACE: {'gtk-theme': 'Yaru-blue', 'icon-theme': 'Yaru-blue',
+                          'cursor-theme': 'Yaru', 'cursor-size': 24, 'color-scheme': 'default',
+                          'accent-color': 'blue', 'clock-show-date': False, 'clock-show-seconds': True},
+            d.BACKGROUND: {'picture-uri': 'file:///usr/share/backgrounds/warty-final-ubuntu.png',
+                           'picture-uri-dark': 'file:///usr/share/backgrounds/warty-final-ubuntu.png',
+                           'picture-options': 'zoom'},
+            d.DOCK: {'dock-position': 'LEFT', 'dock-fixed': True, 'intellihide': True,
+                     'autohide': False, 'extend-height': True},
+            d.USER_THEME: {'name': ''},
+            u.WM: {'button-layout': ':minimize,maximize,close'},
+            d.SHELL: {u.EXT_KEYS[0]: ['ubuntu-dock@ubuntu.com', 'my-user-ext@example'],
+                      u.EXT_KEYS[1]: [d.EXT]},
+        })
+        stock = d.snapshot(stock_keys)
+        with patch.object(d, 'PINS', missing_pins), \
+             patch.object(d, 'LEGACY_CURSOR', self.root / '.icons' / d.CURSOR), \
+             patch.object(d, 'validate_assets', lambda: None), \
+             patch.object(d, 'extensions', lambda: [d.DOCK_EXT, d.EXT]):
+            d.apply()
+            u.install()
+            # Exercise every user-facing mutation.
+            d.switch('dark')
+            u.configure(accent='purple', light=12, dark=45, logo=False,
+                        preview_delay=180, peek_opacity=25, glassy=False, buttons=False, lock=False)
+            u.configure(glassy=True, buttons=True, lock=True)
+            d.choose(d.image_path('totoro029'))
+            d.save(weather.city_path(), {'name': 'Demo', 'label': 'Demo', 'latitude': 1, 'longitude': 2})
+            d.save(weather.CACHE, {'temps': [20, 19, 24, 15]})
+            with u.CONFIG.open('ab') as fh:
+                fh.write(b'/* added later by user */\n')
+            d.update({d.SHELL: {u.EXT_KEYS[0]: d.get(d.SHELL, u.EXT_KEYS[0]) + ['later-ext@user']}})
+            # Full restore back to stock Ubuntu.
+            d.restore()
+            self.assertFalse(d.ACTIVE.exists())
+            self.assertFalse(u.state().exists())
+            self.assertEqual(u.CONFIG.read_bytes(), user_gtk + b'/* added later by user */\n')
+            self.assertFalse(weather.city_path().exists())
+            self.assertFalse(weather.CACHE.exists())
+            self.assertFalse((d.APPS / u.MAIN_APP).exists())
+            for legacy in u.LEGACY_APPS:
+                self.assertFalse((d.APPS / legacy).exists())
+            for ext in u.EXTENSIONS:
+                self.assertFalse((d.DATA / 'gnome-shell/extensions' / ext).exists())
+            self.assertFalse((self.root / '.icons').exists())
+            # User extension added after Aurora must remain enabled; Aurora extensions must be gone.
+            self.assertEqual(d.get(d.SHELL, u.EXT_KEYS[0]),
+                             ['ubuntu-dock@ubuntu.com', 'my-user-ext@example', 'later-ext@user'])
+            del stock[d.SHELL]
+            self.assertEqual(d.snapshot(stock), stock)
+            # Re-applying after restore must also succeed cleanly.
+            d.apply()
+            u.install()
+            self.assertTrue(u.status())
+            d.restore()
+
 
 class GdmTest(unittest.TestCase):
     def setUp(self):

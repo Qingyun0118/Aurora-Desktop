@@ -259,12 +259,24 @@ def write_file(path, data):
         atomic(path, base64.b64decode(data['bytes']), data['mode'])
 
 
+def refresh_desktop_db():
+    if os.environ.get('GSETTINGS_BACKEND') == 'memory':
+        return
+    try:
+        subprocess.run(['update-desktop-database', str(APPS)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    except (FileNotFoundError, subprocess.SubprocessError):
+        pass
+
+
 def launchers(refresh=False):
     items = {}
     for filename, (icon, source) in PINS.items():
         destination = APPS / filename
         if not refresh and destination.exists():
             source = destination
+        elif not source.is_file():
+            continue
         data = entry(source.read_bytes().decode(), icon)
         items[destination] = file_data(data.encode())
     return items
@@ -298,7 +310,7 @@ def deploy_files():
 
 def refresh_launchers():
     rec = active()
-    fresh = launchers(refresh=True)
+    fresh = {p: data for p, data in launchers(refresh=True).items() if str(p) in rec['files']}
     for path in fresh:
         if read_file(path) != rec['files'][str(path)]:
             raise RuntimeError(f'{path} 已由用户修改，停止覆盖。')
@@ -308,6 +320,7 @@ def refresh_launchers():
         write_file(path, data)
         rec['files'][str(path)] = data
         save(ACTIVE, rec)
+    refresh_desktop_db()
 
 
 def extensions():
@@ -409,7 +422,11 @@ def restore():
             write_file(Path(path), before['files'][path])
         elif data != before['files'][path]:
             print('已保留后续修改的文件：', path)
+    if (before['files'].get(str(LEGACY_CURSOR), {}).get('type') == 'absent'
+            and LEGACY_CURSOR.parent.is_dir() and not any(LEGACY_CURSOR.parent.iterdir())):
+        LEGACY_CURSOR.parent.rmdir()
     ACTIVE.unlink()
+    refresh_desktop_db()
     print('已还原原有桌面，备份保留于', folder)
 
 

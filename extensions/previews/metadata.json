@@ -1,5 +1,5 @@
 {
-  "uuid": "aurora-previews@qingyun.local",
+  "uuid": "aurora-previews@aurora-desktop.local",
   "name": "Aurora · Dock 窗口预览",
   "description": "为 Ubuntu Dock 提供窗口缩略图和悬停透视。只在用户会话中工作。",
   "shell-version": ["50"],

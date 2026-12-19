@@ -28,6 +28,8 @@ assert settings.get_property('gtk-icon-theme-name') == desk.theme_values(desk.mo
 assert settings.get_property('gtk-cursor-theme-name') == desk.CURSOR
 assert settings.get_property('gtk-cursor-theme-size') == 24
 for name, (icon, source) in desk.PINS.items():
+    if not source.is_file() and not (desk.APPS / name).exists():
+        continue
     launcher = GioUnix.DesktopAppInfo.new(name)
     path = desk.APPS / name
     assert launcher.get_filename() == str(path)

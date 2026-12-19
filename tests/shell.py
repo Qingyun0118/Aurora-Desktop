@@ -78,7 +78,7 @@ const later = (wait, cb) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, wait, () => 
     cb();
     return GLib.SOURCE_REMOVE;
 });
-const weather = () => Main.panel.statusArea['aurora-weather@qingyun.local'];
+const weather = () => Main.panel.statusArea['aurora-weather@aurora-desktop.local'];
 function inspectPanel(mode, expected) {
     const button = Main.panel.statusArea.activities;
     const alpha = Main.panel.get_theme_node().get_background_color().alpha;
@@ -104,7 +104,7 @@ export default class Probe extends Extension {
         later(5600, () => screenshot('dock'));
         later(8200, () => screenshot('files'));
         later(8650, () => {
-            const ext = Main.extensionManager.lookup('aurora-previews@qingyun.local').stateObj;
+            const ext = Main.extensionManager.lookup('aurora-previews@aurora-desktop.local').stateObj;
             const dock = ext._manager?.constructor.allDocks[0];
             const icon = dock?.dash.getAppIcons().find(i => i.getInterestingWindows().length === 1);
             if (!icon) return;
@@ -122,7 +122,7 @@ export default class Probe extends Extension {
             });
         });
         later(12400, () => {
-            const ext = Main.extensionManager.lookup('aurora-previews@qingyun.local').stateObj;
+            const ext = Main.extensionManager.lookup('aurora-previews@aurora-desktop.local').stateObj;
             const dock = ext._manager?.constructor.allDocks[0];
             const icon = dock?.dash.getAppIcons().find(i => i.getInterestingWindows().length >= 2);
             console.log('AURORA_TEST dock', !!dock, ext._icons.size, !!icon, Main.modalCount);
@@ -182,7 +182,7 @@ export default class Probe extends Extension {
         });
         for (const [delay, label, expected] of [[18700, 'changed', 310], [20400, 'defaults', 250]]) {
             later(delay, () => {
-                const ext = Main.extensionManager.lookup('aurora-previews@qingyun.local').stateObj;
+                const ext = Main.extensionManager.lookup('aurora-previews@aurora-desktop.local').stateObj;
                 console.log('AURORA_TEST ' + label + ' ' + (ext._opts.delay === expected), ext._opts.delay);
             });
         }
@@ -200,7 +200,7 @@ export default class Probe extends Extension {
                 p.height, logo?.get_path(), temp, p._centerBox.width, p._rightBox.width);
             Main.sessionMode.pushMode('unlock-dialog');
             later(1150, () => {
-                let lock = Main.extensionManager.lookup('aurora-lock@qingyun.local');
+                let lock = Main.extensionManager.lookup('aurora-lock@aurora-desktop.local');
                 console.log('AURORA_TEST locked ' + (!weather() && lock?.state === 1), lock?.state);
                 Main.sessionMode.popMode('unlock-dialog');
                 later(1400, () => {

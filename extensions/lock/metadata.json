@@ -1,5 +1,5 @@
 {
-  "uuid": "aurora-lock@qingyun.local",
+  "uuid": "aurora-lock@aurora-desktop.local",
   "name": "Aurora · 锁屏",
   "description": "仅在解锁对话框中显示 WhiteSur 样式。保留原生认证和背景。",
   "shell-version": ["50"],
