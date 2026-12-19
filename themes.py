@@ -31,7 +31,7 @@ def link(path, target):
 
 def gtk():
     TARGET.mkdir(parents=True, exist_ok=True)
-    source = ROOT.parent / 'WhiteSur-gtk-theme/src'
+    source = ASSETS / 'gtk-src'
     with tempfile.TemporaryDirectory(dir=TARGET) as tmp:
         work = Path(tmp)
         for subdir in ['sass', 'main/gtk-3.0']:

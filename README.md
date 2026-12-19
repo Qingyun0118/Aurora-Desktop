@@ -95,7 +95,7 @@ cd ~/UI/Aurora-Desktop
 | gallery.py、wallpapers/ | 壁纸目录、官方地址、下载补齐与尺寸校验 |
 | assets/、build/ | 本机保留的上游素材和生成的主题，全部在项目目录内 |
 
-修改 shell.css 或 build.py 后，运行 `/usr/bin/python3 build.py`，再在外观设置中重新应用状态栏样式。重建 16 个 GTK 3 变体需要同级 WhiteSur-gtk-theme 源码、sassc 和 `/usr/bin/python3 themes.py`。登录资源构建使用 cc、pkg-config、GdkPixbuf 和 glib-compile-resources。运行 `/usr/bin/python3 gallery.py` 只会补齐缺少或损坏的官方壁纸。Git 忽略已下载素材、构建产物和缓存。迁移时应保留整个目录，本机路径及启动器需要重新核对。
+修改 shell.css 或 build.py 后，运行 `/usr/bin/python3 build.py`，再在外观设置中重新应用状态栏样式。重建 16 个 GTK 3 变体使用项目内置的 `assets/gtk-src/`、sassc 和 `/usr/bin/python3 themes.py`（无需外部同级源码仓库）。登录资源构建使用 cc、pkg-config、GdkPixbuf 和 glib-compile-resources。运行 `/usr/bin/python3 gallery.py` 只会补齐缺少或损坏的官方壁纸。Git 忽略已下载素材、构建产物和缓存。迁移时应保留整个目录，本机路径及启动器需要重新核对。
 
 ### 检查
 

@@ -188,9 +188,9 @@ export default class Probe extends Extension {
         }
         later(2600, () => {
             inspectPanel('light', 0.15);
-            const prefs = this._prefs = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
-            prefs.connect('changed::color-scheme', () => {
-                if (prefs.get_string('color-scheme') === 'prefer-dark')
+            const theme = this._theme = new Gio.Settings({schema_id: 'org.gnome.shell.extensions.user-theme'});
+            theme.connect('changed::name', () => {
+                if (theme.get_string('name').includes('-Dark-'))
                     later(530, () => inspectPanel('dark', 0.30));
             });
             let p = Main.panel;
