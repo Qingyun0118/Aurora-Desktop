@@ -1,9 +1,10 @@
 # Aurora Desktop
 
-> 基于 WhiteSur 视觉风格的轻量化 Ubuntu GNOME 桌面方案：半透明顶栏与天气组件、原生 Ubuntu Dock 自动隐藏 + 窗口悬停预览/透视、全局统一 GTK 3 / GTK 4 红绿黄窗口按钮、Glassy 文件管理器、深浅色联动壁纸，以及经过端到端验证的一键回退至原始 Ubuntu 桌面。
+> 基于 WhiteSur 视觉风格的轻量化跨平台桌面方案，现已同时支持 **Ubuntu GNOME** 与 **Windows 11 原生版**：半透明顶栏与天气组件、自动隐藏悬浮 Dock + 窗口悬停预览/透视、WhiteSur Alt 图标、深浅色联动壁纸，以及经过端到端验证的一键回退还原。
 
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04%20LTS-E95420?logo=ubuntu&logoColor=white)](#环境要求)
-[![GNOME](https://img.shields.io/badge/GNOME%20Shell-50%20%2F%20Wayland-4A86CF?logo=gnome&logoColor=white)](#环境要求)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04%20LTS-E95420?logo=ubuntu&logoColor=white)](#环境要求ubuntu-gnome)
+[![GNOME](https://img.shields.io/badge/GNOME%20Shell-50%20%2F%20Wayland-4A86CF?logo=gnome&logoColor=white)](#环境要求ubuntu-gnome)
+[![Windows 11](https://img.shields.io/badge/Windows%2011-原生%20C%2B%2B%20x64-0078D6?logo=windows11&logoColor=white)](#windows-11-轻量化原生版)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 [English](README.md) | **简体中文**
@@ -61,7 +62,44 @@
 
 ---
 
-## 环境要求
+## Windows 11 轻量化原生版
+
+独立实现的 Windows 11 (x64) 轻量化移植版，完全使用原生 **C++ / Win32 / Direct2D / DirectComposition / DWM** 编写，无 Electron 或浏览器内核依赖，下载 [GitHub Releases](https://github.com/Qingyun0118/Aurora-Desktop/releases) 中的便携压缩包解压即可运行。
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/win-light.png" alt="Windows 11 浅色桌面" />
+      <br /><sub><b>Windows 11 · 浅色桌面</b> · 半透明顶栏（Windows 11 Logo、矢量雪花天气、macOS 顺序彩色电量百分比与充电闪电）与 WhiteSur Alt 悬浮 Dock</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/win-dark.png" alt="Windows 11 深色模式与控制中心" />
+      <br /><sub><b>Windows 11 · 深色模式与控制中心</b> · 6 页统一外观设置、8 种强调色、低电量黄色提示与非空满载回收站图标</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/win-wallpapers.png" alt="Windows 11 深浅色壁纸库" />
+      <br /><sub><b>深浅色联动壁纸库</b> · 10 张吉卜力剧照 + 本地选图，浅色与深色模式独立记忆并联动模糊锁屏</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/win-settings.png" alt="Windows 11 状态栏与天气设置" />
+      <br /><sub><b>状态栏与天气设置</b> · 浅/深色顶栏不透明度独立调节，基于 Open-Meteo 手动选城且不请求定位</sub>
+    </td>
+  </tr>
+</table>
+
+### Windows 11 特性与实测开销
+
+- **极致轻量原生架构**：主程序 `Aurora.exe` 仅约 345 KB，天气与锁屏由按需启动、用完即退的 `AuroraHelper.exe`（约 15 KB）处理；3 轮 × 5 分钟实测常驻私有工作集 **P95 约 26.5 MiB**，空闲平均 CPU **约 0.0023%**。
+- **半透明顶栏**：左侧 Windows 11 矢量 Logo、日期时间、Open-Meteo 天气（矢量绘制晴/多云/雨/雪/雾/雷雨图标，无缺字方块）、按需临时唤出原生系统托盘，以及 macOS 顺序彩色电量（`> 30%` 绿色、`16%–30%` 黄色、`≤ 15%` 红色，充电时绿色填充并叠加白色闪电）。
+- **悬浮自动隐藏 Dock**：采用 WhiteSur Alt 图标集，支持 DWM 实时窗口缩略图预览与不抢焦点的 Peek 透视、全屏游戏自动防误触；回收站按需检测空/满状态自动切换图标，右键支持「打开 / 清空回收站」。
+- **安全接管与一键还原**：默认预览模式启动，启用桌面后自动拉起异常退出恢复守护进程；随时按 `Ctrl + Alt + F12` 退出恢复任务栏，或双击 `Restore.cmd` / 运行 `Aurora.exe --restore` 一键还原。
+- **详细使用、快捷键与源码构建指南**：见 [windows/README.md](windows/README.md)。
+
+---
+
+## 环境要求（Ubuntu GNOME）
 
 - **实测系统**：Ubuntu 26.04 LTS · GNOME Shell 50 · Wayland · Ubuntu Dock（`ubuntu-dock@ubuntu.com`）
 - **基础系统依赖**：

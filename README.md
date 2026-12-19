@@ -1,9 +1,10 @@
 # Aurora Desktop
 
-> A lightweight, WhiteSur-inspired Ubuntu GNOME desktop setup with a translucent top bar, auto-hide floating Dock with hover window previews & Peek Mode, unified GTK 3 & GTK 4 traffic-light window controls, paired light/dark wallpapers, and full one-command restore back to stock Ubuntu.
+> A lightweight, WhiteSur-inspired desktop suite for **Ubuntu GNOME** and **Windows 11**: translucent top bar with Open-Meteo weather, auto-hide floating Dock with hover window previews & Peek Mode, WhiteSur Alt icons, paired light/dark wallpapers, and verified one-click restore back to your original desktop.
 
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04%20LTS-E95420?logo=ubuntu&logoColor=white)](#requirements)
-[![GNOME](https://img.shields.io/badge/GNOME%20Shell-50%20%2F%20Wayland-4A86CF?logo=gnome&logoColor=white)](#requirements)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-26.04%20LTS-E95420?logo=ubuntu&logoColor=white)](#requirements-ubuntu-gnome)
+[![GNOME](https://img.shields.io/badge/GNOME%20Shell-50%20%2F%20Wayland-4A86CF?logo=gnome&logoColor=white)](#requirements-ubuntu-gnome)
+[![Windows 11](https://img.shields.io/badge/Windows%2011-Native%20C%2B%2B%20x64-0078D6?logo=windows11&logoColor=white)](#windows-11-edition)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 **English** | [简体中文](README_zh.md)
@@ -61,7 +62,44 @@
 
 ---
 
-## Requirements
+## Windows 11 Edition
+
+A standalone, ultra-lightweight native Windows 11 (x64) port written in **C++ / Win32 / Direct2D / DirectComposition / DWM** with zero Electron or bundled browser runtime — download the portable zip from [GitHub Releases](https://github.com/Qingyun0118/Aurora-Desktop/releases) and run immediately.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/win-light.png" alt="Windows 11 Light Mode" />
+      <br /><sub><b>Windows 11 · Light Mode</b> · Translucent top bar with Windows 11 logo, vector weather icon, color-coded battery % &amp; floating WhiteSur Alt Dock</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/win-dark.png" alt="Windows 11 Dark Mode & Control Center" />
+      <br /><sub><b>Windows 11 · Dark Mode &amp; Control Center</b> · 6-tab settings window, 8 accent colors, low-battery yellow indicator &amp; dynamic full Recycle Bin</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/win-wallpapers.png" alt="Windows 11 Paired Wallpapers" />
+      <br /><sub><b>Paired Wallpaper Gallery</b> · 10 Studio Ghibli stills + local image picker, remembered separately for Light &amp; Dark modes</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/win-settings.png" alt="Windows 11 Top Bar & Weather Settings" />
+      <br /><sub><b>Top Bar &amp; Weather Settings</b> · Independent light/dark opacity &amp; privacy-first Open-Meteo city weather</sub>
+    </td>
+  </tr>
+</table>
+
+### Windows 11 Highlights & Footprint
+
+- **Native & Ultra-Lightweight**: Built with C++17, Win32, Direct2D, DirectComposition, and DWM live thumbnails (~345 KB `Aurora.exe` + ~15 KB on-demand `AuroraHelper.exe`; **~26.5 MiB** P95 private working set and **~0.0023%** idle CPU across 3 × 5-minute benchmarks).
+- **Translucent Top Bar**: Windows 11 vector logo, clock, Open-Meteo weather with crisp vector icons (sun/cloud/rain/snow/fog/thunder), on-demand native system tray access, and macOS-style color-coded battery (`>30%` green, `16%–30%` yellow, `≤15%` red + white charging bolt).
+- **Auto-Hide Floating Dock**: WhiteSur Alt icons, grouped DWM live thumbnails, non-focus-stealing Peek Mode, fullscreen game suppression, and dynamic full/empty Recycle Bin with right-click *Empty Recycle Bin*.
+- **Safe Takeover & Guaranteed Recovery**: Starts in preview mode first; enabling desktop takeover spawns a recovery guardian process that automatically restores the Windows taskbar and cursors if exited abnormally. Press `Ctrl + Alt + F12` to exit or run `Restore.cmd` / `Aurora.exe --restore` for full one-click restore.
+- **Full Windows Guide & Build Instructions**: See [windows/README.md](windows/README.md).
+
+---
+
+## Requirements (Ubuntu GNOME)
 
 - **Tested environment**: Ubuntu 26.04 LTS · GNOME Shell 50 · Wayland · Ubuntu Dock (`ubuntu-dock@ubuntu.com`)
 - **UI language note**: The Aurora Control Center UI and CLI messages are currently in Simplified Chinese.
