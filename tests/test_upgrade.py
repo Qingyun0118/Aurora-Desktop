@@ -58,7 +58,9 @@ class UpgradeTest(unittest.TestCase):
         u.configure(glassy=True, buttons=True, lock=True, light=42, dark=65, logo=False)
         self.assertEqual(u.CONFIG.read_bytes(), u.IMPORT + u.BUTTONS_IMPORT + existing)
         self.assertEqual(d.get(d.USER_THEME, 'name'), 'Aurora2-Light-B')
-        self.assertIn('rgba(22, 32, 51, 0.42)', (themes.TARGET / 'Aurora2-Light-B/gnome-shell/gnome-shell.css').read_text())
+        shell_css = (themes.TARGET / 'Aurora2-Light-B/gnome-shell/gnome-shell.css').read_text()
+        self.assertIn('rgba(22, 32, 51, 0.42)', shell_css)
+        self.assertIn('transition-duration: 0ms !important;', shell_css)
         for key in themes.ACCENTS:
             u.configure(accent=key)
             for mode in ['dark', 'light']:

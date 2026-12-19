@@ -33,7 +33,12 @@
   border-radius: 17px;
   box-shadow: 0 5px 18px rgba(0, 0, 0, 0.19);
 }
-.popup-menu-item { border-radius: 9px; transition-duration: 150ms; }
+.popup-menu-item,
+.popup-sub-menu .popup-menu-item,
+.quick-toggle-menu .popup-menu-item {
+  border-radius: 9px;
+  transition-duration: 0ms !important;
+}
 .popup-menu-item:checked, .quick-toggle:checked, .quick-menu-toggle:checked {
   background-color: -st-accent-color;
   color: -st-accent-fg-color;
