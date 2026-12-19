@@ -1,0 +1,63 @@
+#!/usr/bin/python3
+"""Small commands for GNOME launchers. No resident service."""
+import argparse
+from contextlib import contextmanager
+import fcntl
+import os
+from pathlib import Path
+import sys
+
+import desktop as desk
+
+
+@contextmanager
+def lock():
+    desk.STATE.mkdir(exist_ok=True, parents=True, mode=0o700)
+    with (desk.STATE / 'lock').open('a') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Aurora Desktop · 外观与壁纸')
+    parser.add_argument('action', choices=['apply', 'status', 'toggle', 'light', 'dark',
+                                         'wallpapers', 'wallpaper', 'restore-pair',
+                                         'refresh-icons', 'restore'])
+    parser.add_argument('image', nargs='?', type=Path)
+    args = parser.parse_args()
+    if os.getuid() == 0:
+        parser.error('请以桌面用户运行，不要使用 sudo。')
+    if args.action == 'wallpaper' and not args.image:
+        parser.error('请输入图片路径。')
+    if args.action == 'wallpapers':
+        desk.active()
+        from picker import run
+        return run(lock)
+    with lock():
+        if args.action == 'apply':
+            desk.apply()
+        elif args.action == 'status':
+            return 0 if desk.status() else 1
+        elif args.action in ('light', 'dark', 'toggle'):
+            choice = args.action
+            if choice == 'toggle':
+                choice = 'light' if desk.mode() == 'dark' else 'dark'
+            desk.switch(choice)
+            print('已切换至' + ('浅色' if choice == 'light' else '深色'))
+        elif args.action == 'wallpaper':
+            desk.choose(args.image)
+        elif args.action == 'restore-pair':
+            desk.restore_pair()
+        elif args.action == 'refresh-icons':
+            desk.refresh_launchers()
+        elif args.action == 'restore':
+            desk.restore()
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except Exception as exc:
+        print('Aurora Desktop：', exc, file=sys.stderr)
+        sys.exit(1)
