@@ -49,11 +49,14 @@ class UpgradeTest(unittest.TestCase):
         first = u.config()
         u.install()
         self.assertEqual(first, u.config())
-        self.assertEqual(u.CONFIG.read_bytes(), u.IMPORT + existing)
+        self.assertEqual(u.CONFIG.read_bytes(), u.IMPORT + u.BUTTONS_IMPORT + existing)
         u.configure(glassy=False, lock=False)
         self.assertNotIn(u.LOCK, d.get(d.SHELL, u.EXT_KEYS[0]))
+        self.assertEqual(u.CONFIG.read_bytes(), u.BUTTONS_IMPORT + existing)
+        u.configure(buttons=False)
         self.assertEqual(u.CONFIG.read_bytes(), existing)
-        u.configure(glassy=True, lock=True, light=42, dark=65, logo=False)
+        u.configure(glassy=True, buttons=True, lock=True, light=42, dark=65, logo=False)
+        self.assertEqual(u.CONFIG.read_bytes(), u.IMPORT + u.BUTTONS_IMPORT + existing)
         self.assertEqual(d.get(d.USER_THEME, 'name'), 'Aurora2-Light-B')
         self.assertIn('rgba(22, 32, 51, 0.42)', (themes.TARGET / 'Aurora2-Light-B/gnome-shell/gnome-shell.css').read_text())
         for key in themes.ACCENTS:
@@ -102,14 +105,17 @@ class UpgradeTest(unittest.TestCase):
             self.assertIn('temps',weather.current('refresh'))
 
     def test_incremental_preview(self):
-        old = {key: val for key, val in u.DEFAULT.items() if key not in u.DOCK_OPTIONS}
+        old = {key: val for key, val in u.DEFAULT.items() if key not in (*u.DOCK_OPTIONS, 'buttons')}
         with patch.object(u,'EXTENSIONS',(u.LOCK,u.WEATHER)), patch.object(u,'DEFAULT',old):
             u.install()
+            u.gtk4(True, False, d.load(d.STATE/u.config()['backup']/'before.json')['gtk'])
         before = d.STATE/u.config()['backup']/'before.json'
         data = before.read_bytes()
         u.install()
         self.assertEqual(data,before.read_bytes())
         self.assertIn(u.PREVIEWS,d.get(d.SHELL,u.EXT_KEYS[0]))
+        self.assertTrue(u.config()['buttons'])
+        self.assertIn(u.BUTTONS_IMPORT, u.CONFIG.read_bytes())
         u.configure(preview_delay=100,peek_opacity=80)
         with self.assertRaises(ValueError):
             u.configure(peek_opacity=101)

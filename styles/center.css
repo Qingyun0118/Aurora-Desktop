@@ -3,20 +3,3 @@
   border-radius: 16px;
 }
 .aurora-window .aurora-mode picture { border-radius: 12px; }
-@media (prefers-contrast: no-preference) {
-  .aurora-window windowcontrols > button > image {
-    border-radius: 100%;
-    min-width: 14px;
-    min-height: 14px;
-    -gtk-icon-size: 10px;
-    padding: 0;
-    margin: 0 4px;
-    color: transparent;
-    transition: color 150ms ease;
-  }
-  .aurora-window windowcontrols > button.minimize > image { background-color: #fdc92d; }
-  .aurora-window windowcontrols > button.maximize > image { background-color: #28d33f; }
-  .aurora-window windowcontrols > button.close > image { background-color: #fe6254; }
-  .aurora-window windowcontrols:hover > button > image,
-  .aurora-window windowcontrols > button:focus-visible > image { color: rgba(0, 0, 0, 0.7); }
-}

@@ -44,7 +44,7 @@ GDM 安装只接受当前指向 Yaru 的配置。管理员备份在 `/var/lib/au
 - Dock 位于底部中央，图标最大 44 像素。向屏幕底边轻推可唤出，移开后等待 200 毫秒，再滑动 200 毫秒收起。空桌面、普通窗口、最大化使用同一规则。
 - 全屏时禁用底边唤出。按 Super 进入概览仍能看到 Dock。关闭紧急提醒与快捷键临时弹出 Dock 的行为，保留通知与原有收藏顺序。
 - 半透明顶栏和 Dock 使用 WhiteSur 静态样式、细描边与原生动画。保留系统监控、剪贴板和风扇工具。没有加载实时模糊或另一套 Dock。
-- GTK 3 和 Shell 延用 WhiteSur。Glassy 在 `~/.config/gtk-4.0/gtk.css` 写入一条带 Aurora 标记的导入，所有规则限定在 `window.nautilus-window` 下。关闭开关即移除此导入，保留其他规则。请等文件操作完成后，完全退出并重新打开「文件」以加载更改。Chrome、Firefox 和其他 libadwaita 应用保留自身界面。
+- GTK 3 和 Shell 延用 WhiteSur。GTK 4 / libadwaita 应用在 `~/.config/gtk-4.0/gtk.css` 中通过两条独立可撤销的 Aurora 导入管理：一是全局 `windowcontrols` 红绿黄圆点按钮（右上角、失焦变灰，可在「外观 → 窗口与 Dock」中随时开关，覆盖文件、设置、终端 Ptyxis、计算器等 GTK 4 应用，重新打开应用生效）；二是 Glassy 文件管理器样式（所有规则限定在 `window.nautilus-window` 下，在「文件管理器」页独立开关）。关闭对应开关即移除对应导入，保留其他规则。Chrome、Edge、Firefox、VS Code 等第三方应用保留自身界面。
 - WhiteSur Alt 作为应用图标（浅色模式使用 `Aurora-WhiteSur` 以保持顶栏托盘如 fcitx5 `拼` 图标为清晰白色，深色模式使用 `Aurora-WhiteSur-dark`）。微信、Zotero、Ubuntu 应用中心使用用户级启动器，保留原命令和桌面文件名。ChatGPT 和 Antigravity 在主题内使用对应图标别名。未命中的应用（如阿伟云）沿用自己的图标。
 - Bibata Modern Ice 采用 24 像素，兼容 XDG 图标目录和传统的 ~/.icons 搜索路径。部分常驻应用可能需要完全退出后重新打开。
 

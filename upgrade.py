@@ -17,8 +17,9 @@ DOCK_OPTIONS = dict(previews=True, preview_delay=250, preview_animation=150,
 LIMITS = dict(preview_delay=2000, preview_animation=500, peek_delay=2000, peek_opacity=100)
 CONFIG = Path(GLib.get_user_config_dir()) / 'gtk-4.0/gtk.css'
 IMPORT = f'@import url("{(themes.STYLES / "glassy.css").as_uri()}"); /* Aurora Glassy */\n'.encode()
-DEFAULT = dict(light=20, dark=30, logo=True, accent='blue', slot='A', glassy=True, lock=True,
-               **DOCK_OPTIONS)
+BUTTONS_IMPORT = f'@import url("{(themes.STYLES / "buttons.css").as_uri()}"); /* Aurora Buttons */\n'.encode()
+DEFAULT = dict(light=20, dark=30, logo=True, accent='blue', slot='A', glassy=True, buttons=True,
+               lock=True, **DOCK_OPTIONS)
 EXT_KEYS = ['enabled-extensions', 'disabled-extensions']
 LEGACY_APPS = ('aurora-toggle.desktop', 'aurora-wallpapers.desktop')
 MAIN_APP = 'aurora-settings.desktop'
@@ -146,13 +147,13 @@ def files(prefs):
     return {str(k): v for k, v in targets.items()}
 
 
-def glass(enabled, original):
+def gtk4(glassy, buttons, original):
     if CONFIG.is_symlink():
         raise ValueError(f'保留已有的 GTK 配置链接 {CONFIG}')
     data = CONFIG.read_bytes() if CONFIG.exists() else b''
-    updated = data.replace(IMPORT, b'')
-    if enabled:
-        updated = IMPORT + updated
+    updated = data.replace(IMPORT, b'').replace(BUTTONS_IMPORT, b'')
+    prefix = (IMPORT if glassy else b'') + (BUTTONS_IMPORT if buttons else b'')
+    updated = prefix + updated
     if data == updated:
         return
     if not updated and original['type'] == 'absent':
@@ -160,6 +161,19 @@ def glass(enabled, original):
     else:
         mode = stat.S_IMODE(CONFIG.stat().st_mode) if CONFIG.exists() else original.get('mode', 0o600)
         d.atomic(CONFIG, updated, mode)
+
+
+def glass(enabled, original):
+    buttons = state().is_file() and config().get('buttons', False)
+    gtk4(enabled, buttons, original)
+
+
+def enable_buttons(prefs):
+    gtk = d.load(d.STATE / prefs['backup'] / 'before.json')['gtk']
+    updated = {**prefs, 'buttons': True}
+    gtk4(updated['glassy'], True, gtk)
+    d.save(state(), updated)
+    print('已启用全局 GTK 4 窗口控制按钮样式。')
 
 
 def add_previews(prefs):
@@ -204,6 +218,8 @@ def install():
     if state().exists():
         if 'previews' not in config():
             add_previews(config())
+        if 'buttons' not in config():
+            enable_buttons(config())
         unify_launchers(reload_panel=True)
         print('Aurora 2.0 已安装，保留当前偏好。')
         return
@@ -211,7 +227,8 @@ def install():
         raise RuntimeError('请先启用 GNOME User Themes 扩展')
     prefs = dict(DEFAULT, backup='v2-' + d.stamp())
     items = files(prefs)
-    if CONFIG.is_symlink() or (CONFIG.exists() and IMPORT in CONFIG.read_bytes()):
+    existing = CONFIG.read_bytes() if CONFIG.exists() and not CONFIG.is_symlink() else b''
+    if CONFIG.is_symlink() or IMPORT in existing or BUTTONS_IMPORT in existing:
         raise RuntimeError('GTK 配置为链接或含有既有 Aurora 导入，未做更改。')
     wanted = theme(d.mode(), prefs)
     wanted[d.INTERFACE].update({'clock-show-date': True, 'clock-show-weekday': True,
@@ -227,7 +244,7 @@ def install():
     try:
         for path, item in items.items():
             d.write_file(Path(path), item)
-        glass(True, before['gtk'])
+        gtk4(True, True, before['gtk'])
         d.update(wanted)
         unify_launchers()
     except (Exception, KeyboardInterrupt):
@@ -237,10 +254,10 @@ def install():
 
 
 def configure(**changes):
-    old = config()
+    old = {'buttons': False, **config()}
     prefs = {**old, **changes}
     if (prefs['accent'] not in themes.ACCENTS or not changes.keys() <= (DEFAULT.keys() - {'slot'})
-            or not all(isinstance(prefs[k], bool) for k in ('peek', 'previews', 'lock', 'logo', 'glassy'))
+            or not all(isinstance(prefs[k], bool) for k in ('peek', 'previews', 'lock', 'logo', 'glassy', 'buttons'))
             or not all(type(prefs[k]) is int and 0 <= prefs[k] <= limit for k, limit in LIMITS.items())
             or not all(0 <= prefs[k] <= 100 for k in themes.MODES)):
         raise ValueError('无效的外观参数')
@@ -255,14 +272,14 @@ def configure(**changes):
     previous = d.snapshot(values)
     gtk = d.load(d.STATE / prefs['backup'] / 'before.json')['gtk']
     try:
-        if 'glassy' in changes:
-            glass(prefs['glassy'], gtk)
+        if changes.keys() & {'glassy', 'buttons'}:
+            gtk4(prefs['glassy'], prefs['buttons'], gtk)
         d.update(values)
         d.save(state(), prefs)
     except Exception:
         d.restore_values(previous, EXTENSIONS)
-        if 'glassy' in changes and not CONFIG.is_symlink():
-            glass(old['glassy'], gtk)
+        if changes.keys() & {'glassy', 'buttons'} and not CONFIG.is_symlink():
+            gtk4(old['glassy'], old['buttons'], gtk)
         raise
 
 
@@ -279,7 +296,7 @@ def rollback():
         if d.read_file(Path(path))['type'] == 'absent':
             d.write_file(Path(path), item)
     if not CONFIG.is_symlink():
-        glass(False, before['gtk'])
+        gtk4(False, False, before['gtk'])
     for path, item in before['files'].items():
         file = Path(path)
         if d.read_file(file) == item:
@@ -306,7 +323,8 @@ def status():
     running = d.extensions()
     bad = [p for p, item in before['files'].items()
            if d.read_file(Path(p)) != item or not Path(p).exists()]
-    if (CONFIG.exists() and IMPORT in CONFIG.read_bytes()) != prefs['glassy']:
+    gtk_data = CONFIG.read_bytes() if CONFIG.exists() and not CONFIG.is_symlink() else b''
+    if (IMPORT in gtk_data) != prefs['glassy'] or (BUTTONS_IMPORT in gtk_data) != prefs.get('buttons', False):
         bad.append(str(CONFIG))
     print('Aurora 2.0 ·', themes.ACCENTS[prefs['accent']], '· Glassy', prefs['glassy'])
     for ext in EXTENSIONS:

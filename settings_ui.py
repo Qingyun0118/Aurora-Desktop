@@ -38,7 +38,7 @@ def background(task, done):
 class Center:
     def __init__(self, win, view, gallery):
         self.win = win
-        self.prefs = {**u.DOCK_OPTIONS, **u.config()}
+        self.prefs = {**u.DOCK_OPTIONS, 'buttons': True, **u.config()}
         win.set_title('Aurora · 外观设置')
         win.add_css_class('aurora-window')
         provider = Gtk.CssProvider()
@@ -140,7 +140,9 @@ class Center:
             colors.append(control)
             self.colors[key] = control
         section = group(page, '窗口与 Dock')
-        row(section, '窗口控制按钮', '右上角依次为最小化、最大化、关闭。兼容的 GTK 3 窗口使用 WhiteSur 按钮。')
+        self.buttons = self.switch(section, 'buttons', '统一 GTK 4 窗口控制按钮',
+            '右上角红绿黄圆点、失焦变灰，覆盖文件、设置、终端等 GTK 4 应用（应用重新打开后生效）。',
+            '已更新窗口按钮样式，应用重新打开后生效')
         row(section, '自动隐藏', '指针移开后收起，全屏时禁用唤出与预览。',
             button('窗口预览', lambda: self.show('dock'), 'flat'))
 

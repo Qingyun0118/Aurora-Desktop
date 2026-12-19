@@ -44,7 +44,11 @@ def activate(app):
             center.modes['dark'].emit('clicked')
             assert d.mode()=='dark' and u.config()['accent']=='pink'
             center.glassy.set_active(False)
+            assert u.CONFIG.exists() and u.IMPORT not in u.CONFIG.read_bytes() and u.BUTTONS_IMPORT in u.CONFIG.read_bytes()
+            center.buttons.set_active(False)
             assert not u.CONFIG.exists()
+            center.buttons.set_active(True)
+            assert u.CONFIG.read_bytes() == u.BUTTONS_IMPORT
             center.lock_switch.set_active(False)
             assert not u.config()['lock']
             center.spins['light'].set_value(25)

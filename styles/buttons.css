@@ -1,0 +1,58 @@
+/* GTK 4 / libadwaita window controls only. Keep native contrast and other widgets intact. */
+@media (prefers-contrast: no-preference) {
+  windowcontrols > button {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  windowcontrols > button > image {
+    border-radius: 100%;
+    min-width: 14px;
+    min-height: 14px;
+    -gtk-icon-size: 10px;
+    padding: 0;
+    margin: 0 3px;
+    color: transparent;
+    background-image: none;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  windowcontrols > button.minimize > image { background-color: #fdc92d; }
+  windowcontrols > button.maximize > image { background-color: #28d33f; }
+  windowcontrols > button.close > image { background-color: #fe6254; }
+
+  windowcontrols > button.minimize:active > image { background-color: #dca618; }
+  windowcontrols > button.maximize:active > image { background-color: #1fb233; }
+  windowcontrols > button.close:active > image { background-color: #dc4639; }
+
+  windowcontrols:hover > button:not(:disabled) > image,
+  windowcontrols > button:not(:disabled):focus-visible > image {
+    color: rgba(0, 0, 0, 0.72);
+  }
+
+  windowcontrols:backdrop > button.minimize > image,
+  windowcontrols:backdrop > button.maximize > image,
+  windowcontrols:backdrop > button.close > image,
+  windowcontrols > button.minimize:disabled > image,
+  windowcontrols > button.maximize:disabled > image,
+  windowcontrols > button.close:disabled > image {
+    background-color: color-mix(in srgb, var(--headerbar-fg-color, var(--window-fg-color, #8c8c8c)) 24%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--headerbar-fg-color, var(--window-fg-color, #8c8c8c)) 10%, transparent);
+    color: transparent;
+  }
+  windowcontrols:backdrop:hover > button.minimize:not(:disabled) > image {
+    background-color: #fdc92d;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+    color: rgba(0, 0, 0, 0.72);
+  }
+  windowcontrols:backdrop:hover > button.maximize:not(:disabled) > image {
+    background-color: #28d33f;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+    color: rgba(0, 0, 0, 0.72);
+  }
+  windowcontrols:backdrop:hover > button.close:not(:disabled) > image {
+    background-color: #fe6254;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+    color: rgba(0, 0, 0, 0.72);
+  }
+}
