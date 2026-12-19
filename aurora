@@ -24,7 +24,7 @@ def main():
     parser.add_argument('action', choices=['apply', 'status', 'toggle', 'light', 'dark',
                                          'wallpapers', 'wallpaper', 'restore-pair',
                                          'refresh-icons', 'restore', 'settings', 'weather', 'dock',
-                                         'accent', 'gdm-install', 'gdm-restore', 'rollback'])
+                                         'accent', 'gdm-install', 'gdm-restore'])
     parser.add_argument('image', nargs='?', type=Path)
     args = parser.parse_args()
     if os.getuid() == 0:
@@ -50,8 +50,6 @@ def main():
         elif args.action == 'accent':
             key = str(args.image).lower()
             upgrade.configure(accent='grey' if key in ('gray', 'slate') else key)
-        elif args.action == 'rollback':
-            upgrade.rollback()
         elif args.action in ('gdm-install', 'gdm-restore'):
             import gdm
             gdm.change(args.action.split('-')[1])

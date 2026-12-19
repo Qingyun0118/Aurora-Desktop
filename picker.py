@@ -178,10 +178,9 @@ class Window(Adw.ApplicationWindow):
     def reset_pair(self, *_):
         self.perform(desk.restore_pair, '已恢复上次的两张壁纸')
 
-    def confirm_restore(self, *_, rollback=False):
-        dialog = Adw.AlertDialog(heading='回退至 Aurora 1.0？' if rollback else '还原安装前的桌面？',
-            body=('这会恢复升级前的桌面和壁纸组合。' if rollback else
-                  '这会还原主题、Dock、光标、壁纸和应用图标，并移除 Aurora 入口。') +
+    def confirm_restore(self, *_):
+        dialog = Adw.AlertDialog(heading='还原安装前的桌面？',
+            body='这会还原主题、Dock、光标、壁纸、扩展和应用图标，并移除 Aurora 入口。'
                  '项目和备份将保留。系统登录主题独立管理，可用 ./aurora gdm-restore 恢复。')
         dialog.add_response('cancel', '取消')
         dialog.add_response('restore', '还原桌面')
@@ -189,7 +188,7 @@ class Window(Adw.ApplicationWindow):
         dialog.set_close_response('cancel')
         dialog.set_response_appearance('restore', Adw.ResponseAppearance.DESTRUCTIVE)
         def response(_, answer):
-            if answer == 'restore' and self.perform(upgrade.rollback if rollback else desk.restore, '已还原桌面'):
+            if answer == 'restore' and self.perform(desk.restore, '已还原桌面'):
                 self.close()
         dialog.connect('response', response)
         dialog.present(self)

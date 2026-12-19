@@ -67,15 +67,14 @@ cd ~/UI/Aurora-Desktop
 ./aurora restore-pair
 ```
 
-以下操作按需单独运行。恢复到 1.0 后，仍能使用壁纸窗口和深浅色切换入口。
+以下操作按需单独运行。
 
 ```bash
 cd ~/UI/Aurora-Desktop
 ./aurora gdm-install  # 安装整机登录主题，需要管理员授权
 ./aurora gdm-restore  # 只恢复整机登录主题
-./aurora rollback     # 回到升级前的 Aurora 1.0
-./aurora restore      # 回到首次安装前的个人桌面
-./aurora apply        # 应用或升级到 2.0
+./aurora restore      # 回到首次安装前的原始 Ubuntu 桌面
+./aurora apply        # 重新应用 Aurora
 ```
 
 首次应用前会保存设置的原始用户值、启动器及符号链接信息。备份位于 ~/.local/state/aurora-desktop/ 下按时间命名的目录。恢复会撤回本项目创建的链接和启动器，重建 Zotero 原来的符号链接，保留后来人工编辑过的文件。恢复前会再次保存当前配置。恢复后可用 `./aurora apply` 重新应用。

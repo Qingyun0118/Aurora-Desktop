@@ -318,10 +318,7 @@ class Center:
 
     def backups(self, page):
         section = group(page, '恢复个人桌面', '保留项目文件和历史备份。整机登录主题可在「锁屏与登录」中单独恢复。')
-        row(section, 'Aurora 1.0', '恢复升级前的主题、扩展和壁纸组合。',
-            button('回退…', lambda: self.win.confirm_restore(rollback=True)))
-        row(section, '原始 Ubuntu 桌面', '撤回两个版本的个人设置，恢复最初的主题、应用图标和 Dock。',
+        row(section, '原始 Ubuntu 桌面', '撤回所有 Aurora 个人设置，恢复最初的主题、应用图标、扩展和 Dock。',
             button('还原…', self.win.confirm_restore, 'destructive-action'))
         section = group(page, '备份位置')
-        row(section, '升级前', str(d.STATE / self.prefs['backup']))
-        row(section, '首次安装前', str(d.STATE / d.active()['backup']))
+        row(section, '原始桌面备份', str(d.STATE / d.active()['backup']))
