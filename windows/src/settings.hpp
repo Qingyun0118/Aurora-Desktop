@@ -1,10 +1,11 @@
 #pragma once
-#include "desktop.hpp"
+#include "organizer.hpp"
 constexpr int cw=688,ch=506;
 enum Cmd {
     exitApp=100,applyDesktop,leaveDesktop,restoreAll,openFolder,setCity,refreshCity,openLock,pickWall,showTrayCmd,openStart,
     toggleLogo,togglePreviews,togglePeek,toggleCursor,toggleLock,closeSettings,minimizeSettings,zoomSettings,toggleMode,
-    nextPage=140,selectMode=150,selectAccent=160,wallChoice=180,tune=200,pinFile=230,presetChoice=240,toggleStartup=250
+    nextPage=140,selectMode=150,selectAccent=160,wallChoice=180,tune=200,pinFile=230,presetChoice=240,toggleStartup=250,
+    toggleOrganizer,toggleDesktopIcons,openDrawer
 };
 struct Hit {Box box;int id;};
 vector<Hit> hits;
@@ -54,14 +55,14 @@ void drawCenter(Canvas& c){
         c.round({x,13,14,14},7,centerActive||testing||hot==commands[i]?dots[i]:0x959aa3);
         if(hot>=closeSettings&&hot<=zoomSettings)c.glyph(i==0?0xe921:i==1?0xe922:0xe8bb,{x,13,14,14},8,0x492827);
     }
-    const wchar_t* pages[]={L"外观",L"状态栏",L"Dock",L"壁纸",L"锁屏与登录",L"备份与恢复"};
-    const int icons[]={0xe790,0xe9d9,0xe7f4,0xeb9f,0xe72e,0xe777};
-    for(int i=0;i<6;i++){
-        float x=20+108*i;
-        Box box{x,43,105,52};hit(box,nextPage+i);
+    const wchar_t* pages[]={L"外观",L"状态栏",L"Dock",L"壁纸",L"锁屏与登录",L"备份与恢复",L"桌面收纳"};
+    const int icons[]={0xe790,0xe9d9,0xe7f4,0xeb9f,0xe72e,0xe777,0xe8a9};
+    for(int i=0;i<7;i++){
+        float x=20+93*i;
+        Box box{x,43,90,52};hit(box,nextPage+i);
         if(page==i||hot==nextPage+i)c.round(box,9,contrast(),page==i?.095f:.045f);
-        c.glyph(icons[i],{x,48,105,19},17,page==i?selected:ink);
-        c.text(pages[i],{x,69,105,21},12,ink,page==i?600:400,1);
+        c.glyph(icons[i],{x,48,90,19},17,page==i?selected:ink);
+        c.text(pages[i],{x,69,90,21},12,ink,page==i?600:400,1);
     }
     if(page==0){
         heading(108,L"外观模式");
@@ -87,7 +88,7 @@ void drawCenter(Canvas& c){
             L"启用桌面后生效，返回预览或一键还原后暂停。",toggleStartup,opt.autostart);
     }else if(page==1){
         heading(110,L"半透明顶栏");
-        row(143,L"左侧入口",L"打开 Windows 开始菜单。",toggleLogo,opt.logo);
+        row(143,L"左侧开始菜单",L"后台应用排列在左侧。使用右侧箭头可访问原生托盘。",toggleLogo,opt.logo);
         step(204,L"浅色不透明度",opt.lightAlpha,L"%",0);
         step(251,L"深色不透明度",opt.darkAlpha,L"%",1);
         heading(302,L"天气   ·   Open-Meteo");
@@ -119,7 +120,8 @@ void drawCenter(Canvas& c){
         heading(110,opt.dark?L"深色模式壁纸":L"浅色模式壁纸");
         button({531,105,114,32},L"选择本地图片",pickWall);
         for(int i=0;i<10;i++){
-            float x=40+i%5*123,y=156+i/5*127;
+            const int gridRow=i/5;
+            float x=40+i%5*123,y=156+gridRow*127;
             Box b{x,y,115,113};hit(b,wallChoice+i);
             bool chosen=opt.walls[opt.dark]==gallery(i);
             c.round(b,10,chosen?selected:sheet);
@@ -139,12 +141,24 @@ void drawCenter(Canvas& c){
         c.text(L"无法备份的锁屏模式会保留原样。",{345,273,298,26},12,secondary);
         button({346,319,164,36},L"打开锁屏设置",openLock);
         c.text(L"如果系统使用 Windows 聚焦或幻灯片，自动同步可能不可用。",{43,389,600,35},12,secondary);
+    }else if(page==6){
+        heading(108,L"桌面图标");
+        row(138,L"隐藏桌面图标和分区",active?L"双击桌面空白处也可以切换。退出时恢复 Windows 原有状态。":
+            L"启用 Aurora 桌面后生效。双击桌面空白处即可切换。",toggleDesktopIcons,organizer.hidden);
+        row(198,L"分区收纳",L"未归类的项目放入「待整理」。关闭后保留布局，原文件位置不变。",toggleOrganizer,organizer.enabled);
+        c.text(L"拖动标题移动分区，拖动边角调整大小。框选图标后右键新建分区。",{53,257,592,28},12,secondary);
+        heading(295,L"桌面抽屉");
+        c.round({40,326,608,101},12,sheet);
+        c.icon(L"view-app-grid",L"",{56,352,48,48},0xe8a9);
+        c.text(L"点击 Dock 九宫格，随时查找桌面项目",{122,340,390,28},14,ink,600);
+        c.text(L"支持名称、拼音全拼和首字母。试试输入 wx 查找微信。",{122,371,384,30},12,secondary);
+        button({512,359,114,35},L"打开抽屉",openDrawer,true);
     }else{
         heading(110,L"桌面与系统设置");
         c.round({40,146,608,129},12,sheet);
         c.text(active?L"正在使用 Aurora 桌面":L"预览模式",{57,156,560,31},16,ink,600);
-        c.text(opt.enabled&&opt.autostart?L"退出将恢复任务栏、工作区与指针，下次登录仍会自动启用。":
-               L"退出将恢复任务栏、工作区与指针。已应用的壁纸将保留。",{57,192,575,24},13,secondary);
+        c.text(opt.enabled&&opt.autostart?L"退出将恢复图标、任务栏、工作区与指针，下次登录仍会自动启用。":
+               L"退出将恢复图标、任务栏、工作区与指针。已应用的壁纸将保留。",{57,192,575,24},13,secondary);
         c.text(L"一键还原会暂停自启动，撤销 Aurora 的个性化设置并保留后续修改。",{57,222,575,24},13,secondary);
         button({40,293,174,41},L"一键还原并退出",restoreAll,true);
         button({224,293,150,41},L"打开备份目录",openFolder);

@@ -1,11 +1,13 @@
 #include "settings.hpp"
 #include "startup.hpp"
 #include "dock_input.hpp"
+#include "desktop_control.hpp"
 
 constexpr int showSettingsId=1,quitId=2;
 UINT taskbarCreated=0;
 HWINEVENTHOOK foregroundHook,visibilityHook;
 bool appbarBusy=false,probing=false,sandboxPreview=false;
+bool probeDesktop=false,probeIconsHidden=false,probeCaptured=false;
 constexpr UINT_PTR startupTimer=13;
 int startupRetries=0;
 RECT originalWork{};
@@ -36,8 +38,10 @@ void refreshLayout(){
         layoutDock();configureEdge();
     }
     appbarBusy=false;
+    DesktopControl::render();
 }
 void rehide(){
+    ++TrayIcons::latest;
     revealed=false;KillTimer(host,taskTimer);
     if(active){
         setTrayFlags(session.number(L"flags",0)|ABS_AUTOHIDE);
@@ -45,14 +49,15 @@ void rehide(){
     }
     configureEdge();
 }
-void reveal(){
+void reveal(bool focus){
     if(!active){systemKeys('B');return;}
+    if(revealed&&!focus){trayDeadline=GetTickCount64()+3000;return;}
     if(revealed){rehide();return;}
     hideDock(true);revealed=true;ShowWindow(edge,SW_HIDE);
     setTrayFlags(session.number(L"flags",0)&~ABS_AUTOHIDE);
     showTray(true);trayDeadline=GetTickCount64()+3000;
     SetTimer(host,taskTimer,240,nullptr);
-    if(!probing)systemKeys('B');
+    if(focus&&!probing)systemKeys('B');
 }
 void monitorTray(){
     if(!revealed)return;
@@ -70,7 +75,9 @@ void monitorTray(){
     if(GetTickCount64()>trayDeadline)rehide();
 }
 bool leave(){
+    ++TrayIcons::latest;
     KillTimer(host,taskTimer);revealed=false;
+    DesktopControl::leave();
     active=false;appbar.remove();
     bool result=recoverTray();
     if(result)recovery.stop();
@@ -86,6 +93,7 @@ bool enter(){
     if(!appbar.registered||!IsWindowVisible(bar)||!IsWindowVisible(edge)||!(trayFlags()&ABS_AUTOHIDE)){
         leave();return false;
     }
+    if(!probing)DesktopControl::enter();
     return true;
 }
 void syncLock(){
@@ -125,7 +133,7 @@ void shutdown(bool restore){
 void runAction(int id){
     notice.clear();
     if(id>=presetChoice&&id<presetChoice+3)opt.setPreset(id-presetChoice);
-    else if(id>=nextPage&&id<nextPage+6){page=id-nextPage;}
+    else if(id>=nextPage&&id<nextPage+7){page=id-nextPage;}
     else if(id==toggleMode||id==selectMode||id==selectMode+1){
         opt.dark=id==toggleMode?!opt.dark:bool(id-selectMode);applyMode();
     }else if(id>=selectAccent&&id<selectAccent+8){
@@ -152,7 +160,7 @@ void runAction(int id){
             break;
         case leaveDesktop:
             if(!setDesktopIntent(false))notice=L"未能取消开机自启动";
-            if(!leave())notice=L"请检查任务栏并使用紧急恢复";
+            if(!leave())notice=L"请检查任务栏和桌面图标，必要时使用紧急恢复";
             break;
         case toggleStartup:
             opt.autostart=!opt.autostart;
@@ -165,6 +173,9 @@ void runAction(int id){
         case minimizeSettings:ShowWindow(center,SW_MINIMIZE);return;
         case zoomSettings:maximized=!maximized;ShowWindow(center,SW_HIDE);showCenter(page);return;
         case toggleLogo:opt.logo=!opt.logo;break;
+        case toggleOrganizer:DesktopControl::change(!organizer.enabled,organizer.hidden);break;
+        case toggleDesktopIcons:DesktopControl::change(organizer.enabled,!organizer.hidden);break;
+        case openDrawer:DesktopControl::showDrawer();return;
         case togglePeek:opt.peek=!opt.peek;break;
         case togglePreviews:opt.previews=!opt.previews;break;
         case toggleCursor:
@@ -193,7 +204,10 @@ void runAction(int id){
         }
         case setCity:DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101),center,cityDialog,0);break;
         case refreshCity:updateWeather(true);break;
-        default:if(id>=1&&id<=6)showCenter(id-1);break;
+        default:if(id>=1&&id<=7)showCenter(id-1);break;
+    }
+    if(id==toggleMode||id==selectMode||id==selectMode+1||(id>=selectAccent&&id<selectAccent+8)){
+        invalidateZones();DesktopControl::render();
     }
     opt.save();paintBar();paintCenter();
 }
@@ -213,6 +227,7 @@ void menu(HWND owner,vector<pair<int,wstring>> choices){
 }
 void mainMenu(HWND owner){
     menu(owner,{{1,L"Aurora  ·  外观设置"},{toggleMode,opt.dark?L"切换到浅色":L"切换到深色"},{4,L"壁纸"},{3,L"Dock 与预览"},
+        {7,L"桌面收纳"},{openDrawer,L"打开桌面抽屉"},
         {0,L""},{showTrayCmd,L"系统托盘"},{active?leaveDesktop:applyDesktop,active?L"返回预览":L"启用 Aurora 桌面"},
         {6,L"备份与恢复"},{exitApp,L"退出 Aurora"}});
 }
@@ -245,7 +260,7 @@ void clickDock(int idx,bool right){
         }
         if(tool==Preferences)showCenter();
         if(tool==Trash)openItem(L"shell:RecycleBinFolder");
-        if(tool==Start)systemKeys(0);
+        if(tool==Start)DesktopControl::showDrawer();
         return;
     }
     Group item=apps[groupStart+idx];
@@ -327,13 +342,24 @@ void tick(UINT_PTR id){
         case dropLeaveTimer:KillTimer(host,dropLeaveTimer);endExternal();break;
         case taskTimer:monitorTray();break;
         case testTimer:if(probing)probeShell();else shutdown(false);break;
+        default:DesktopControl::tick(id);break;
     }
 }
 LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
     const int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);
     if(message==WM_CREATE)return 0;
+    if(TrayIcons::message(w,message,wp,lp))return 0;
     if(w==host&&host){
         switch(message){
+            case WM_INPUT:DesktopControl::raw(lp);return DefWindowProcW(w,message,wp,lp);
+            case msgOrganizer:DesktopControl::render();paintCenter();return 0;
+            case msgDeskIcon:
+                if(lp)DesktopControl::redrawIcons();
+                else SetTimer(host,DesktopControl::iconsTimer,55,nullptr);
+                return 0;
+            case msgDeskFiles:
+                DesktopItems::event(wp,lp);
+                SetTimer(host,DesktopControl::filesTimer,120,nullptr);return 0;
             case WM_TIMER:tick(wp);return 0;
             case msgQuit:case WM_CLOSE:shutdown(false);return 0;
             case msgRestore:shutdown(true);return 0;
@@ -346,7 +372,7 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
             case WM_WTSSESSION_CHANGE:
                 if(wp==WTS_SESSION_LOCK||wp==WTS_SESSION_UNLOCK){
                     locked=wp==WTS_SESSION_LOCK;
-                    if(!locked){status.update();updateWeather();onForeground();}
+                    if(!locked){status.update();updateWeather();onForeground();DesktopControl::reconcile();}
                     refreshLayout();
                 }return 0;
             case WM_DISPLAYCHANGE:refreshLayout();return 0;
@@ -354,6 +380,12 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
         }
         if(taskbarCreated&&message==taskbarCreated){
             appbar.registered=false;
+            TrayIcons::explorerRestarted();
+            if(!testing&&!probing){
+                DesktopItems::watch();
+                if(organizer.loaded)organizer.refresh();
+                DesktopControl::reconcile();
+            }
             if(active&&!revealed){setTrayFlags(session.number(L"flags",0)|ABS_AUTOHIDE);showTray(false);}
             refreshLayout();return 0;
         }
@@ -365,7 +397,26 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
             return 0;
         }
         switch(message){
-            case WM_RBUTTONUP:mainMenu(w);return 0;
+            case WM_RBUTTONUP:
+                switch(barHit(x)){
+                    case 4:openItem(L"ms-settings:network-status");break;
+                    case 6:openItem(L"ms-settings:sound");break;
+                    case 7:openItem(L"ms-settings:powersleep");break;
+                    default:mainMenu(w);break;
+                }
+                return 0;
+            case WM_MBUTTONUP:
+                if(barHit(x)==6&&status.audioLevel(0,true))paintBar();
+                return 0;
+            case WM_MOUSEWHEEL:{
+                POINT pointer{x,y};ScreenToClient(bar,&pointer);
+                if(barHit(pointer.x)!=6)return 0;
+                static int delta=0;
+                delta+=GET_WHEEL_DELTA_WPARAM(wp);
+                int steps=delta/WHEEL_DELTA;delta%=WHEEL_DELTA;
+                if(steps&&status.audioLevel(steps))paintBar();
+                return 0;
+            }
             case WM_MOUSEMOVE:if(barHot!=barHit(x)){barHot=barHit(x);paintBar();}track(w);return 0;
             case WM_MOUSELEAVE:barHot=-1;paintBar();return 0;
             case WM_LBUTTONUP:
@@ -374,7 +425,7 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
                     case 1:systemKeys('N');break;
                     case 2:showCenter(1);break;
                     case 3:reveal();break;
-                    case 4:systemKeys('A');break;
+                    case 4:case 6:case 7:systemKeys('A');break;
                     default:showCenter();break;
                 }return 0;
             case WM_DPICHANGED:if(!appbarBusy)refreshLayout();return 0;
@@ -439,7 +490,7 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
             case WM_ACTIVATE:centerActive=LOWORD(wp)!=WA_INACTIVE;paintCenter();break;
             case WM_KEYDOWN:
                 if(wp==VK_ESCAPE)runAction(closeSettings);
-                if(wp==VK_LEFT||wp==VK_RIGHT){page=(page+(wp==VK_LEFT?5:1))%6;paintCenter();}
+                if(wp==VK_LEFT||wp==VK_RIGHT){page=(page+(wp==VK_LEFT?6:1))%7;paintCenter();}
                 return 0;
             case WM_MOUSEMOVE:{
                 int id=hitCenter(x,y);
@@ -491,15 +542,11 @@ bool startWindows(){
     bar=surface(L"Aurora Panel",non|WS_EX_LAYERED);appbar.hwnd=bar;
     edge=surface(L"Aurora Edge",non|WS_EX_LAYERED);
     SetLayeredWindowAttributes(edge,0,1,LWA_ALPHA);
-    dock=surface(L"Aurora Dock",non|WS_EX_NOREDIRECTIONBITMAP);
-    gpu.reset(new Composition());
-    if(!gpu->init(dock)){
-        gpu.reset();DestroyWindow(dock);dock=surface(L"Aurora Dock",non|WS_EX_LAYERED);
-    }
+    dock=surface(L"Aurora Dock",non|WS_EX_LAYERED);
     popup=surface(L"Aurora Previews",non);roundedWindow(popup);
     dim=surface(L"Aurora Background",non|WS_EX_LAYERED|WS_EX_TRANSPARENT);
     peek=surface(L"Aurora Peek",non|WS_EX_TRANSPARENT);roundedWindow(peek);
-    center=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,L"AuroraDesktop.Visual.1",sandboxPreview?L"Aurora v1.1 · 测试预览":L"Aurora · 外观设置",
+    center=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,L"AuroraDesktop.Visual.1",sandboxPreview?L"Aurora v1.2 · 测试预览":L"Aurora · 外观设置",
         WS_POPUP|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_SYSMENU,0,0,cw,ch,nullptr,nullptr,wc.hInstance,nullptr);
     if(!host||!bar||!edge||!dock||!popup||!dim||!peek||!center)return false;
     taskbarCreated=RegisterWindowMessageW(L"TaskbarCreated");
@@ -508,15 +555,16 @@ bool startWindows(){
     return true;
 }
 void stopWindows(){
+    TrayIcons::stop();
+    DesktopControl::stop();
     revokeDrops();
     if(foregroundHook)UnhookWinEvent(foregroundHook);
     if(visibilityHook)UnhookWinEvent(visibilityHook);
     WTSUnRegisterSessionNotification(host);
     UnregisterHotKey(host,showSettingsId);UnregisterHotKey(host,quitId);
-    gpu.reset();dockPixels.reset();
     for(auto h:{center,peek,dim,popup,dock,edge,bar,host})if(h)DestroyWindow(h);
 }
-// Opt-in integration test. Never applies wallpaper, lock, cursor or weather.
+// Opt-in integration tests. Never apply wallpaper, lock, cursor or weather.
 // Always use the production recovery channel for actual Explorer operations.
 RECT workArea(){
     MONITORINFO m{sizeof(m)};
@@ -542,6 +590,18 @@ void probeShell(){
         case 1:
             checkShell(!IsWindowVisible(tray())&&IsWindowVisible(edge),L"taskbar hidden and edge ready");
             checkShell(work.top==barRect.bottom&&work.bottom==screen.bottom,L"AppBar work area");
+            if(probeDesktop){
+                probeCaptured=DesktopView::read(probeIconsHidden);
+                checkShell(probeCaptured,L"desktop initial visibility accessible");
+                checkShell(organizer.refresh(),L"Shell desktop catalog readable");
+                if(probeCaptured){
+                    // Never show icons that the user had explicitly hidden.
+                    checkShell(DesktopView::apply(true),L"desktop icons hidden with recovery active");
+                    checkShell(!DesktopControl::busy&&DesktopControl::listen(true),L"desktop raw input registration");
+                    DesktopControl::listen(false);
+                }
+                appendLog(L"Live tray candidates: "+to_wstring(TrayIcons::icons.size()));
+            }
             reveal();SetTimer(host,testTimer,2100,nullptr);break;
         case 2:
             checkShell(IsWindowVisible(tray())&&!(trayFlags()&ABS_AUTOHIDE),L"tray available");
@@ -549,15 +609,25 @@ void probeShell(){
             rehide();SetTimer(host,testTimer,950,nullptr);break;
         case 3:
             checkShell(!IsWindowVisible(tray()),L"taskbar hidden again");
+            if(probeDesktop&&probeCaptured){
+                bool hidden=false;
+                checkShell(DesktopView::read(hidden)&&hidden,L"desktop visibility stable while tray hidden");
+                checkShell(organizer.refresh(),L"Shell enumeration with hidden desktop");
+            }
             checkShell(leave(),L"leave and restore");
             break;
         default:
             checkShell(EqualRect(&work,&originalWork)&&trayFlags()==originalFlags&&IsWindowVisible(tray()),L"original work area and taskbar");
+            if(probeDesktop&&probeCaptured){
+                bool hidden=false;
+                checkShell(DesktopView::read(hidden)&&hidden==probeIconsHidden,L"original desktop visibility restored");
+            }
             KillTimer(host,testTimer);
             shutdown(false);break;
     }
 }
 #include "dock_checks.hpp"
+#include "organizer_checks.hpp"
 int check(){
     int failures=0;
     auto expect=[&](bool ok,wstring name){appendLog((ok?L"PASS ":L"FAIL ")+name);if(!ok)failures++;};
@@ -572,7 +642,7 @@ int check(){
     expect(!fullscreen(GetShellWindow(),{0,0,1600,900}),L"desktop excluded");
     screen={0,0,1536,864};barRect={0,0,1536,28};dpi=1;
     status.online=true;status.battery=80;status.volume=30;
-    for(int i=0;i<6;i++){
+    for(int i=0;i<7;i++){
         page=i;opt.dark=(i%2==0);
         Canvas s(cw,ch,1);drawCenter(s);
         expect(s.png(stateDir+L"\\page"+to_wstring(i)+L".png")&&hitCenter(580,480)==applyDesktop,L"settings "+to_wstring(i));
@@ -583,10 +653,10 @@ int check(){
     layoutDock();
     Canvas c(dockRect.right-dockRect.left,70,1);drawDock(c);
     expect(c.png(stateDir+L"\\dock.png")&&dockHit(31,33)==0,L"dock paint and hit test");
-    bool used=gpu&&gpu->update(c);
-    appendLog(used?L"DirectComposition device + upload OK":L"Layered dock fallback");
+    expect(c.present(dock,0,0),L"layered dock upload");
     Canvas t(1536,28,1);drawBar(t);
-    expect(t.png(stateDir+L"\\top.png")&&barHit(1520)==5&&barHit(1440)==4&&barHit(1360)==3&&barHit(768)==1,L"top bar paint and hit test");
+    expect(t.png(stateDir+L"\\top.png")&&barHit(1520)==5&&barHit(1440)==7&&barHit(1424)==6&&
+           barHit(1397)==4&&barHit(1360)==3&&barHit(768)==1,L"top bar paint and hit test");
     if(exists(media)){
         expect(applyCursor(false,true),L"14 Bibata cursor files loaded");
         for(int i=0;i<10;i++)expect(exists(gallery(i)),wstring(L"image ")+scenes[i]);
@@ -598,7 +668,7 @@ int check(){
             drawBar(panel);drawDock(tiles);drawCenter(window);
             bool ok=desktop.photo(opt.walls[i],{0,0,1536,864})&&desktop.overlay(panel,0,0)&&
                 desktop.overlay(tiles,(1536.f-c.width)/2,786);
-            if(i)ok=ok&&desktop.overlay(window,(1536-cw)/2,(864-ch)/2-16);
+            if(i)ok=ok&&desktop.overlay(window,(1536-cw)/2.f,(864-ch)/2.f-16);
             expect(ok&&desktop.png(stateDir+(i?L"\\dark.png":L"\\light.png")),L"render "+to_wstring(i));
         }
         trashFull=false;status.battery=80;status.charging=false;
@@ -625,6 +695,10 @@ int check(){
     expect(recoverTray()&&recoverTray()&&!session.number(L"active",1),L"repeat simulated restore");
     recovery.stop();session.erase();
     checkDockInput(expect);
+    checkOrganizer(expect);
+    checkZones(expect);
+    checkDrawer(expect);
+    TrayIcons::check(expect);
     settings.erase();return failures?2:0;
 }
 int runMain(){
@@ -632,7 +706,8 @@ int runMain(){
     wstring mode=argc>1?args[1]:L"";DWORD pid=argc>2?DWORD(_wtoi(args[2])):0;
     LocalFree(args);
     measuring=mode==L"--measure";
-    probing=mode==L"--probe-shell";
+    probeDesktop=mode==L"--probe-desktop";
+    probing=mode==L"--probe-shell"||probeDesktop;
     bool test=mode==L"--selftest";
     bool fakeCrash=mode==L"--test-crash";
     sandboxPreview=mode==L"--test-preview";
@@ -682,6 +757,7 @@ int runMain(){
     if(test){int result=check();stopWindows();return result;}
     opt.load();
     if(!testing&&!probing){
+        DesktopControl::load();
         bool shortcut=RegisterHotKey(host,showSettingsId,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_F11)!=0;
         if(!RegisterHotKey(host,quitId,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_F12)||!shortcut)
             notice=L"部分快捷键被占用，右键顶栏可退出";
@@ -690,6 +766,7 @@ int runMain(){
     foregroundHook=SetWinEventHook(EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND,nullptr,onSystemEvent,0,0,WINEVENT_OUTOFCONTEXT);
     visibilityHook=SetWinEventHook(EVENT_OBJECT_SHOW,EVENT_OBJECT_HIDE,nullptr,onSystemEvent,0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
     SetTimer(host,clockTimer,15000,nullptr);
+    if((!testing&&!probing)||sandboxPreview||probeDesktop)TrayIcons::start();
     refreshLayout();onForeground();
     if(!probing)updateWeather();
     if(probing){

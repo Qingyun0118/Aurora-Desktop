@@ -29,8 +29,6 @@ void configureEdge();
 vector<Group> apps;
 float slot=56;
 int visibleApps=0;
-std::unique_ptr<Composition> gpu;
-std::unique_ptr<Canvas> dockPixels;
 wstring notice;
 int page=0;
 void paintCenter();
@@ -59,6 +57,26 @@ wstring nowText(){
 }
 struct SystemState {
     int volume=-1,battery=-1;bool muted=false,online=false,charging=false;
+    bool audioLevel(int steps=0,bool toggle=false){
+        Com<IMMDeviceEnumerator> audio;
+        Com<IMMDevice> output;
+        Com<IAudioEndpointVolume> vol;
+        float level=0;BOOL mute=FALSE;
+        if(FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,IID_PPV_ARGS(audio.put())))||
+           FAILED(audio->GetDefaultAudioEndpoint(eRender,eConsole,output.put()))||
+           FAILED(output->Activate(__uuidof(IAudioEndpointVolume),CLSCTX_ALL,nullptr,(void**)vol.put()))||
+           FAILED(vol->GetMasterVolumeLevelScalar(&level))||FAILED(vol->GetMute(&mute)))return false;
+        if(!testing&&steps){
+            level=clamp(level+steps*.02f,0.f,1.f);
+            if(FAILED(vol->SetMasterVolumeLevelScalar(level,nullptr)))return false;
+        }
+        if(!testing&&toggle){
+            mute=!mute;
+            if(FAILED(vol->SetMute(mute,nullptr)))return false;
+        }
+        muted=mute;volume=int(std::lround(level*100));
+        return true;
+    }
     void update(){
         SYSTEM_POWER_STATUS p{};
         if(GetSystemPowerStatus(&p)){
@@ -74,16 +92,7 @@ struct SystemState {
                 if(row.dwType!=24&&row.dwOperStatus==5){online=true;break;}
             }
         }
-        Com<IMMDeviceEnumerator> audio;
-        Com<IMMDevice> output;
-        Com<IAudioEndpointVolume> vol;
-        float level=0;BOOL mute=FALSE;
-        if(SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,IID_PPV_ARGS(audio.put())))&&
-           SUCCEEDED(audio->GetDefaultAudioEndpoint(eRender,eConsole,output.put()))&&
-           SUCCEEDED(output->Activate(__uuidof(IAudioEndpointVolume),CLSCTX_ALL,nullptr,(void**)vol.put()))&&
-           SUCCEEDED(vol->GetMasterVolumeLevelScalar(&level))){
-            vol->GetMute(&mute);muted=mute;volume=int(level*100+.5f);
-        }else volume=-1;
+        if(!audioLevel())volume=-1;
     }
 } status;
 struct Job {
@@ -195,6 +204,7 @@ void drawBattery(Canvas& c,float x,float cy,int pct,bool charging){
         }
     }
 }
+#include "tray_icons.hpp"
 void drawBar(Canvas& c){
     float w=c.width/c.scale,h=c.height/c.scale;
     bool hasBat=status.battery>=0;
@@ -202,10 +212,12 @@ void drawBar(Canvas& c){
     // A zero-alpha layered pixel also drops mouse input.
     c.round({0,0,w,h},0,opt.dark?0x090b11:0x162033,max(.004f,(opt.dark?opt.darkAlpha:opt.lightAlpha)*.01f));
     if(barHot>=0){
-        Box rects[]={{4,2,38,h-4},{w/2-115,2,216,h-4},{w/2+107,2,110,h-4},{trayLeft,2,34,h-4},{statusLeft,2,w-32.f-statusLeft,h-4},{w-30,2,28,h-4}};
+        Box rects[]={{4,2,38,h-4},{w/2-115,2,216,h-4},{w/2+107,2,110,h-4},{trayLeft,2,34,h-4},
+            {statusLeft,2,28,h-4},{w-30,2,28,h-4},{statusLeft+28,2,28,h-4},{statusLeft+56,2,68,h-4}};
         c.round(rects[barHot],7,accent(),.42f);
     }
     if(opt.logo)drawWindowsLogo(c,23.f,h/2.f);
+    TrayIcons::draw(c,w,h);
     auto clock=nowText();
     c.text(clock,{w/2-120,1,240,h},14,0,500,1,L"Microsoft YaHei UI",.42f);
     c.text(clock,{w/2-120,0,240,h},14,0xffffff,500,1);
@@ -234,6 +246,8 @@ int barHit(int x){
     float statusLeft=status.battery>=0?w-154.f:w-89.f,trayLeft=statusLeft-36.f;
     if(a<45&&opt.logo)return 0;
     if(a>=w-30)return 5;
+    if(status.battery>=0&&a>=statusLeft+56)return 7;
+    if(a>=statusLeft+28)return 6;
     if(a>=statusLeft)return 4;
     if(a>=trayLeft)return 3;
     if(a>=w/2+107&&a<w/2+218&&w>700)return 2;
@@ -315,15 +329,10 @@ bool hiding=false;
 int dockY=0;
 void paintDock(){
     if(!dock)return;
-    dockPixels.reset(new Canvas(dockRect.right-dockRect.left,dockRect.bottom-dockRect.top,dpi));
-    drawDock(*dockPixels);
-    if(gpu&&gpu->update(*dockPixels))return;
-    if(gpu){
-        gpu.reset();
-        LONG_PTR style=GetWindowLongPtrW(dock,GWL_EXSTYLE);
-        SetWindowLongPtrW(dock,GWL_EXSTYLE,(style&~WS_EX_NOREDIRECTIONBITMAP)|WS_EX_LAYERED);
-    }
-    dockPixels->present(dock,dockRect.left,dockY);
+    // The layered window keeps its bitmap during the slide animation.
+    Canvas frame(dockRect.right-dockRect.left,dockRect.bottom-dockRect.top,dpi);
+    drawDock(frame);
+    frame.present(dock,dockRect.left,dockY);
 }
 void placeDock(int y){
     dockY=y;
@@ -351,7 +360,7 @@ void hideDock(bool immediate){
         hiding=true;animStart=GetTickCount64();SetTimer(host,animateTimer,15,nullptr);return;
     }
     KillTimer(host,animateTimer);KillTimer(host,hideTimer);
-    ShowWindow(dock,SW_HIDE);dockPixels.reset();
+    ShowWindow(dock,SW_HIDE);
     dockHot=-1;hiding=false;
 }
 void animateDock(){

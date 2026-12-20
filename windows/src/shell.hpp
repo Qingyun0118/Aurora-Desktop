@@ -1,5 +1,6 @@
 #pragma once
 #include "base.hpp"
+#include "desktop_view.hpp"
 
 HWND tray(){return FindWindowW(L"Shell_TrayWnd",nullptr);}
 wstring classOf(HWND w){
@@ -238,6 +239,7 @@ bool recoverTray(){
             if(trayFlags()!=flags){setTrayFlags(flags);stable=0;}
             if(!IsWindowVisible(tray())){showTray(true);stable=0;}
             else if(++stable>=13){
+                if(!DesktopView::restore())continue;
                 if(before.number(L"cursor",0))applyCursor(true);
                 session.erase();
                 return true;
@@ -245,7 +247,7 @@ bool recoverTray(){
         }else stable=0;
         Sleep(100);
     }
-    appendLog(L"任务栏还原未确认，请运行 Aurora.exe --restore 重试。");
+    appendLog(L"任务栏或桌面图标还原未确认，请运行 Aurora.exe --restore 重试。");
     return false;
 }
 wstring guardName(DWORD pid,const wchar_t *suffix){

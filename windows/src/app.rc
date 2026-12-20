@@ -2,8 +2,8 @@
 1 24 "app.manifest"
 #pragma code_page(65001)
 1 VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION 1,2,1,0
+PRODUCTVERSION 1,2,1,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -12,9 +12,9 @@ BEGIN
         BLOCK "080404B0"
         BEGIN
             VALUE "FileDescription", "Aurora Desktop"
-            VALUE "FileVersion", "1.1.0.0"
+            VALUE "FileVersion", "1.2.1.0"
             VALUE "ProductName", "Aurora Desktop"
-            VALUE "ProductVersion", "1.1"
+            VALUE "ProductVersion", "1.2.1"
         END
     END
     BLOCK "VarFileInfo"
@@ -30,5 +30,15 @@ BEGIN
     LTEXT "输入城市名，按 Open-Meteo 的首个匹配查询。", -1, 10, 8, 204, 13
     EDITTEXT 101, 10, 24, 200, 16, ES_AUTOHSCROLL
     DEFPUSHBUTTON "查询", IDOK, 100, 54, 52, 18
+    PUSHBUTTON "取消", IDCANCEL, 158, 54, 52, 18
+END
+102 DIALOGEX 0,0,222,83
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_CENTER
+CAPTION "Aurora · 新建分区"
+FONT 9, "Microsoft YaHei UI"
+BEGIN
+    LTEXT "分区名称", -1, 10, 8, 204, 13
+    EDITTEXT 101, 10, 24, 200, 16, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "确定", IDOK, 100, 54, 52, 18
     PUSHBUTTON "取消", IDCANCEL, 158, 54, 52, 18
 END

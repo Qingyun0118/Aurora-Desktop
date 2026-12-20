@@ -7,11 +7,8 @@
 #include <shlwapi.h>
 #include <commdlg.h>
 #include <dwmapi.h>
-#include <d3d11.h>
 #include <d2d1.h>
 #include <dwrite.h>
-struct IDCompositionVisual;
-#include <dcomp.h>
 #include <wincodec.h>
 #include <wtsapi32.h>
 #include <mmdeviceapi.h>

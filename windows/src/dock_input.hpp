@@ -73,12 +73,12 @@ void positionDrag(POINT p){
     if(!PtInRect(&dockRect,p)){updateGap(-1);return;}
     const float boundary=tile(visibleApps).x-5;
     if(gesture.tool){
-        updateGap(x>=boundary?clamp(int((x-tile(visibleApps).x)/slot+.5f),0,3):-1);
+        updateGap(x>=boundary?clamp(int(std::lround((x-tile(visibleApps).x)/slot)),0,3):-1);
         return;
     }
     if(x>boundary){updateGap(-1);return;}
     const int pins=int(opt.pins.size());
-    int at=groupStart+clamp(int((x-9)/slot+.5f),0,visibleApps);
+    int at=groupStart+clamp(int(std::lround((x-9)/slot)),0,visibleApps);
     if(gesture.external||isFixed(gesture.source)){
         // Leave the temporary running section separate from the saved list.
         if(groupStart>pins){updateGap(-1);return;}
@@ -180,6 +180,15 @@ void dragTick(){
     if(next==groupStart)return;
     groupStart=next;nextPageAt=now+320;positionDrag(p);paintDock();
 }
+void beginExternal(){
+    KillTimer(host,dropLeaveTimer);KillTimer(host,hideTimer);
+    gesture.external=true;
+    closeThumbs();showDock();dockHot=-1;
+    KillTimer(host,animateTimer);appearing=hiding=false;
+    if(groupStart>int(opt.pins.size()))groupStart=0;
+    configureEdge();placeDock(dockRect.top);paintDock();
+    SetTimer(host,dragTimer,32,nullptr);
+}
 void endExternal(){
     if(!gesture.external)return;
     cancelGesture();dockHot=-1;
@@ -216,15 +225,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* obj,DWORD keys,POINTL p,DWORD* effect)override{
         valid=!blocked&&!locked&&!revealed&&gesture.down<0&&dropFile(obj,item);
-        if(valid){
-            KillTimer(host,dropLeaveTimer);KillTimer(host,hideTimer);
-            gesture.external=true;
-            closeThumbs();showDock();dockHot=-1;
-            KillTimer(host,animateTimer);appearing=hiding=false;
-            if(groupStart>int(opt.pins.size()))groupStart=0;
-            configureEdge();placeDock(dockRect.top);paintDock();
-            SetTimer(host,dragTimer,32,nullptr);
-        }
+        if(valid)beginExternal();
         return DragOver(keys,p,effect);
     }
     HRESULT STDMETHODCALLTYPE DragOver(DWORD,POINTL p,DWORD* effect)override{
