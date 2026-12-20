@@ -49,8 +49,8 @@ LEGACY_APPS = ('aurora-toggle.desktop', 'aurora-wallpapers.desktop')
 MAIN_APP = 'aurora-settings.desktop'
 
 
-def settings_entry():
-    entry = d.app_entry('Aurora', 'settings', 'preferences-desktop-wallpaper',
+def settings_entry(icon=d.APP_ICON):
+    entry = d.app_entry('Aurora', 'settings', icon,
                         '外观设置 · 壁纸、深浅色、状态栏、天气、Dock、文件管理器和锁屏').decode()
     entry += ('GenericName=外观设置\nStartupWMClass=local.aurora.Wallpapers\n'
               'Actions=Toggle;Wallpapers;Dock;Weather;\n')
@@ -67,9 +67,23 @@ def unify_launchers(reload_panel=False):
     prefs = config()
     folder = d.STATE / prefs['backup']
     backup = folder / 'before-launchers.json'
-    if backup.exists():
-        return
     main = d.APPS / MAIN_APP
+    if backup.exists():
+        # An existing unified launcher is managed only while it still matches
+        # the recorded install. Keep the original rollback data intact.
+        record = d.load(backup)
+        installed = record['installed']
+        if installed != settings_entry('preferences-desktop-wallpaper') or d.read_file(main) != installed:
+            return
+        target = settings_entry()
+        d.write_file(main, target)
+        try:
+            d.save(backup, {**record, 'installed': target})
+        except (Exception, KeyboardInterrupt):
+            d.write_file(main, installed)
+            raise
+        d.refresh_desktop_db()
+        return
     current = d.read_file(main)
     if current != d.load(folder / 'before.json')['files'][str(main)]:
         raise RuntimeError(f'保留已修改的启动器 {main}')

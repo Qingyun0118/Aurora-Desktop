@@ -26,6 +26,8 @@ class Window(Adw.ApplicationWindow):
     def __init__(self, app, lock, page='wallpapers'):
         super().__init__(application=app, title='Aurora · 选择壁纸',
                          default_width=850, default_height=685)
+        Gtk.IconTheme.get_for_display(self.get_display()).add_search_path(str(desk.APP_ICON.parent))
+        self.set_icon_name(desk.APP_ICON.stem)
         self.lock = lock
         self.cards = {}
         self.toasts = Adw.ToastOverlay()

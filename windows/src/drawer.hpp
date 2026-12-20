@@ -503,6 +503,7 @@ inline bool create(){
     ui.rebuild();
     WNDCLASSEXW wc{};
     wc.cbSize=sizeof(wc);wc.hInstance=GetModuleHandleW(nullptr);wc.lpfnWndProc=windowProc;
+    setAppIcons(wc);
     wc.lpszClassName=L"AuroraDesktop.Drawer.1";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.style=CS_DROPSHADOW;
     if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;
     drawerWindow=CreateWindowExW(WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_TOPMOST,wc.lpszClassName,

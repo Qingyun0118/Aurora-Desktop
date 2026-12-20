@@ -38,6 +38,7 @@ void refreshLayout(){
         layoutDock();configureEdge();
     }
     appbarBusy=false;
+    TrayIcons::syncState();
     DesktopControl::render();
 }
 void rehide(){
@@ -47,13 +48,14 @@ void rehide(){
         setTrayFlags(session.number(L"flags",0)|ABS_AUTOHIDE);
         showTray(false);
     }
+    TrayIcons::syncState();
     configureEdge();
 }
 void reveal(bool focus){
     if(!active){systemKeys('B');return;}
     if(revealed&&!focus){trayDeadline=GetTickCount64()+3000;return;}
     if(revealed){rehide();return;}
-    hideDock(true);revealed=true;ShowWindow(edge,SW_HIDE);
+    hideDock(true);revealed=true;TrayIcons::syncState();ShowWindow(edge,SW_HIDE);
     setTrayFlags(session.number(L"flags",0)&~ABS_AUTOHIDE);
     showTray(true);trayDeadline=GetTickCount64()+3000;
     SetTimer(host,taskTimer,240,nullptr);
@@ -172,7 +174,7 @@ void runAction(int id){
         case closeSettings:if(sandboxPreview){shutdown(false);return;}ShowWindow(center,SW_HIDE);thumbnails.clear();return;
         case minimizeSettings:ShowWindow(center,SW_MINIMIZE);return;
         case zoomSettings:maximized=!maximized;ShowWindow(center,SW_HIDE);showCenter(page);return;
-        case toggleLogo:opt.logo=!opt.logo;break;
+        case toggleLogo:opt.logo=!opt.logo;TrayIcons::syncState();break;
         case toggleOrganizer:DesktopControl::change(!organizer.enabled,organizer.hidden);break;
         case toggleDesktopIcons:DesktopControl::change(organizer.enabled,!organizer.hidden);break;
         case openDrawer:DesktopControl::showDrawer();return;
@@ -291,9 +293,13 @@ void clickDock(int idx,bool right){
         if(GetForegroundWindow()==w)ShowWindowAsync(w,SW_MINIMIZE);else activateWindow(w);
     }
 }
+void updateInputMethod(){
+    if(!locked&&!blocked&&!stopping&&IsWindowVisible(bar)&&InputMethod::current.update())paintBar();
+}
 void onForeground(){
     bool full=fullscreen(GetForegroundWindow(),screen);
     if(full!=blocked){blocked=full;refreshLayout();}
+    updateInputMethod();
     if(active&&!locked&&bool(IsWindowVisible(tray()))!=revealed)showTray(revealed);
 }
 void CALLBACK onSystemEvent(HWINEVENTHOOK,DWORD event,HWND w,LONG id,LONG,DWORD,DWORD){
@@ -303,6 +309,7 @@ void CALLBACK onSystemEvent(HWINEVENTHOOK,DWORD event,HWND w,LONG id,LONG,DWORD,
 }
 void tick(UINT_PTR id){
     switch(id){
+        case InputMethod::timer:updateInputMethod();break;
         case startupTimer:
             if(!active&&startupRequested()&&!IsWindowVisible(center)){
                 // Explorer can still be starting when Windows processes the Run entry.
@@ -379,6 +386,7 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
             case WM_ENDSESSION:if(wp)shutdown(false);return 0;
         }
         if(taskbarCreated&&message==taskbarCreated){
+            if(TrayIcons::ignoreSelfBroadcast())return 0;
             appbar.registered=false;
             TrayIcons::explorerRestarted();
             if(!testing&&!probing){
@@ -402,6 +410,7 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
                     case 4:openItem(L"ms-settings:network-status");break;
                     case 6:openItem(L"ms-settings:sound");break;
                     case 7:openItem(L"ms-settings:powersleep");break;
+                    case InputMethod::hit:openItem(L"ms-settings:regionlanguage");break;
                     default:mainMenu(w);break;
                 }
                 return 0;
@@ -426,6 +435,7 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
                     case 2:showCenter(1);break;
                     case 3:reveal();break;
                     case 4:case 6:case 7:systemKeys('A');break;
+                    case InputMethod::hit:systemKeys(VK_SPACE);break;
                     default:showCenter();break;
                 }return 0;
             case WM_DPICHANGED:if(!appbarBusy)refreshLayout();return 0;
@@ -533,6 +543,7 @@ HWND surface(const wchar_t* title,DWORD ex){
 bool startWindows(){
     WNDCLASSEXW wc{};
     wc.cbSize=sizeof(wc);wc.hInstance=GetModuleHandleW(nullptr);wc.lpfnWndProc=procedure;
+    setAppIcons(wc);
     wc.lpszClassName=testing?L"AuroraDesktop.Checks.1":hostClass;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     if(!RegisterClassExW(&wc))return false;
     host=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"Aurora Desktop",WS_POPUP,0,0,1,1,nullptr,nullptr,wc.hInstance,nullptr);
@@ -546,7 +557,7 @@ bool startWindows(){
     popup=surface(L"Aurora Previews",non);roundedWindow(popup);
     dim=surface(L"Aurora Background",non|WS_EX_LAYERED|WS_EX_TRANSPARENT);
     peek=surface(L"Aurora Peek",non|WS_EX_TRANSPARENT);roundedWindow(peek);
-    center=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,L"AuroraDesktop.Visual.1",sandboxPreview?L"Aurora v1.2 · 测试预览":L"Aurora · 外观设置",
+    center=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,L"AuroraDesktop.Visual.1",sandboxPreview?L"Aurora v1.2.2 · 测试预览":L"Aurora · 外观设置",
         WS_POPUP|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_SYSMENU,0,0,cw,ch,nullptr,nullptr,wc.hInstance,nullptr);
     if(!host||!bar||!edge||!dock||!popup||!dim||!peek||!center)return false;
     taskbarCreated=RegisterWindowMessageW(L"TaskbarCreated");
@@ -555,6 +566,8 @@ bool startWindows(){
     return true;
 }
 void stopWindows(){
+    KillTimer(host,InputMethod::timer);
+    InputMethod::current.stop();
     TrayIcons::stop();
     DesktopControl::stop();
     revokeDrops();
@@ -654,9 +667,11 @@ int check(){
     Canvas c(dockRect.right-dockRect.left,70,1);drawDock(c);
     expect(c.png(stateDir+L"\\dock.png")&&dockHit(31,33)==0,L"dock paint and hit test");
     expect(c.present(dock,0,0),L"layered dock upload");
+    checkInputBar(expect);
+    InputMethod::current.label=L"中 拼";
     Canvas t(1536,28,1);drawBar(t);
     expect(t.png(stateDir+L"\\top.png")&&barHit(1520)==5&&barHit(1440)==7&&barHit(1424)==6&&
-           barHit(1397)==4&&barHit(1360)==3&&barHit(768)==1,L"top bar paint and hit test");
+           barHit(1397)==4&&barHit(1360)==3&&barHit(1323)==InputMethod::hit&&barHit(768)==1,L"top bar paint and hit test");
     if(exists(media)){
         expect(applyCursor(false,true),L"14 Bibata cursor files loaded");
         for(int i=0;i<10;i++)expect(exists(gallery(i)),wstring(L"image ")+scenes[i]);
@@ -766,6 +781,10 @@ int runMain(){
     foregroundHook=SetWinEventHook(EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND,nullptr,onSystemEvent,0,0,WINEVENT_OUTOFCONTEXT);
     visibilityHook=SetWinEventHook(EVENT_OBJECT_SHOW,EVENT_OBJECT_HIDE,nullptr,onSystemEvent,0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
     SetTimer(host,clockTimer,15000,nullptr);
+    if(!testing||sandboxPreview){
+        InputMethod::current.start();
+        SetTimer(host,InputMethod::timer,350,nullptr);
+    }
     if((!testing&&!probing)||sandboxPreview||probeDesktop)TrayIcons::start();
     refreshLayout();onForeground();
     if(!probing)updateWeather();

@@ -41,6 +41,7 @@ if upgrade.state().is_file():
         assert not (desk.APPS / old).exists(), old
     app = GioUnix.DesktopAppInfo.new(upgrade.MAIN_APP)
     assert app.should_show()
+    assert app.get_icon().get_file().get_path() == str(desk.APP_ICON)
     assert set(app.list_actions()) == {'Toggle', 'Wallpapers', 'Dock', 'Weather'}
     print('Aurora 统一入口及四个右键操作已核对')
 for name in ([upgrade.MAIN_APP] if upgrade.state().is_file() else upgrade.LEGACY_APPS):

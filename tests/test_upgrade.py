@@ -154,7 +154,8 @@ class UpgradeTest(unittest.TestCase):
         self.assertTrue(main.is_file())
         text = main.read_text()
         self.assertIn('Name=Aurora\n', text)
-        self.assertIn('Icon=preferences-desktop-wallpaper\n', text)
+        self.assertIn(f'Icon={d.APP_ICON}\n', text)
+        self.assertTrue(d.APP_ICON.is_file())
         self.assertIn('Actions=Toggle;Wallpapers;Dock;Weather;\n', text)
         self.assertEqual(d.get(d.USER_THEME, 'name'), 'Aurora2-Light-B')
         self.assertEqual(d.get(d.INTERFACE, 'icon-theme'), d.ICONS)
@@ -168,6 +169,22 @@ class UpgradeTest(unittest.TestCase):
         self.assertFalse(main.exists())
         for path, data in legacy.items():
             self.assertEqual(d.read_file(Path(path)), data)
+
+    def test_update_existing_launcher_icon(self):
+        old = u.settings_entry('preferences-desktop-wallpaper')
+        with patch.object(u, 'settings_entry', return_value=old):
+            u.install()
+        main = d.APPS / u.MAIN_APP
+        edited = d.file_data(b'[Desktop Entry]\nName=Custom\n')
+        d.write_file(main, edited)
+        u.install()
+        self.assertEqual(d.read_file(main), edited)
+        d.write_file(main, old)
+        u.install()
+        self.assertEqual(d.read_file(main), u.settings_entry())
+        self.assertTrue(u.status())
+        u.rollback()
+        self.assertFalse(main.exists())
 
     def test_migrate_legacy_extension_uuids(self):
         u.install()

@@ -18,6 +18,7 @@ from gallery import DEFAULTS, SCENES, image_path, validate
 HOME = Path.home()
 DATA = Path(GLib.get_user_data_dir())
 APPS = DATA / 'applications'
+APP_ICON = ROOT / 'styles' / 'aurora.png'
 LEGACY_CURSOR = HOME / '.icons' / CURSOR
 STATE = Path(GLib.get_user_state_dir()) / 'aurora-desktop'
 ACTIVE = STATE / 'active.json'
@@ -300,10 +301,10 @@ def deploy_files():
         result[path] = {'type': 'link', 'target': str(target)}
     result.update(launchers())
     result[APPS / 'aurora-toggle.desktop'] = file_data(app_entry(
-        'Aurora · 一键切换外观', 'toggle', 'preferences-desktop-theme',
+        'Aurora · 一键切换外观', 'toggle', APP_ICON,
         '在浅色和深色之间切换，同时切换壁纸'))
     result[APPS / 'aurora-wallpapers.desktop'] = file_data(app_entry(
-        'Aurora · 选择壁纸', 'wallpapers', 'preferences-desktop-wallpaper',
+        'Aurora · 选择壁纸', 'wallpapers', APP_ICON,
         '为当前外观选图、恢复壁纸组合或还原桌面'))
     return result
 

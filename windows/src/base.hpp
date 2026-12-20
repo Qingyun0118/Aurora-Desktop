@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include "resource.h"
 #include <windowsx.h>
 #include <ole2.h>
 #include <shellapi.h>
@@ -36,6 +37,15 @@ using std::min;
 using std::max;
 using std::pair;
 using std::move;
+
+inline void setAppIcons(WNDCLASSEXW& wc){
+    auto icon=[&](int x,int y){
+        return static_cast<HICON>(LoadImageW(wc.hInstance,MAKEINTRESOURCEW(IDI_AURORA),
+            IMAGE_ICON,GetSystemMetrics(x),GetSystemMetrics(y),LR_SHARED));
+    };
+    wc.hIcon=icon(SM_CXICON,SM_CYICON);
+    wc.hIconSm=icon(SM_CXSMICON,SM_CYSMICON);
+}
 
 template<class T> struct Com {
     T *p=nullptr;

@@ -9,7 +9,7 @@
 
 **English** | [简体中文](README_zh.md)
 
-[**Download v1.1.0 for Windows 11 x64**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.1.0/Aurora-Desktop-Windows-x64-v1.1.zip) · [Release notes](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.1.0) · [Windows guide (中文)](windows/README.md)
+[**Download v1.2.2 for Windows 11 x64**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2/Aurora-Desktop-Windows-x64-v1.2.2.zip) · [Release notes](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.2) · [Windows guide (中文)](windows/README.md)
 
 ![Aurora Desktop Light Overview](docs/screenshots/light-desktop.png)
 
@@ -66,7 +66,7 @@
 
 ## Windows 11 Edition
 
-[Download the portable v1.1.0 ZIP (7.44 MiB)](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.1.0/Aurora-Desktop-Windows-x64-v1.1.zip). Quit any previous version, extract the entire archive to a permanent folder and run `Aurora.exe` to preview the desktop. Select **启用 Aurora 桌面** to enable it. Your pinned apps and custom delays carry over.
+[Download the portable v1.2.2 ZIP (7.91 MiB)](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2/Aurora-Desktop-Windows-x64-v1.2.2.zip). Quit any previous version, extract the entire archive to a permanent folder and run `Aurora.exe` to preview the desktop. Select **启用 Aurora 桌面** to enable it. Your pinned apps and custom delays carry over.
 
 <table>
   <tr>
@@ -101,7 +101,14 @@
   </tr>
 </table>
 
-### What's new in Windows v1.1.0
+### What's new in Windows v1.2.2
+
+- **Top bar** — Interact directly with supported tray apps and see the current input method and Chinese or English mode. Click the indicator to cycle keyboard layouts or right-click for language settings. Use the chevron for the native tray.
+- **Desktop groups** — Enable grouping in settings and organize items without moving files. Double-click empty desktop space to hide or restore icons and groups together.
+- **Desktop drawer** — Click the Dock grid to search desktop items by name, Pinyin or initials, even when icons are hidden.
+- **Icon and memory use** — Windows and Linux share a new app icon. Windows reuses the Dock bitmap, releases idle icon caches and fixes a disappearing unassigned group.
+
+### Dock and sign-in options
 
 - **Fewer accidental previews.** Touch the bottom center of the primary screen to reveal the Dock. Hover over a running app to see thumbnails, then hover over a thumbnail to enter Peek. In preview mode, the trigger sits just above the Windows taskbar.
 - **Three hover speeds.** Fast, Standard (default) and Relaxed set the thumbnail and Peek delays to 150/250, 250/400 and 450/650 ms respectively. Adjust either delay in 50 ms steps.
@@ -111,7 +118,7 @@
 
 ### Windows runtime and recovery
 
-Aurora uses native C++17, Win32, Direct2D, DirectComposition and DWM. The translucent top bar provides a clock, weather, battery status and access to the system tray. A helper runs on demand for weather and lock screen updates.
+Aurora uses native C++17, Win32, Direct2D and DWM. The translucent top bar provides a clock, weather, battery status and access to the system tray. A helper runs on demand for weather and lock screen updates.
 
 Press `Ctrl + Alt + F11` for settings or `Ctrl + Alt + F12` to quit and restore the taskbar. Run `Restore.cmd` to restore the wallpaper and lock screen as well. See the [Windows guide and build instructions (中文)](windows/README.md).
 

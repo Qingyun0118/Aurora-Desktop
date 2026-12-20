@@ -2,7 +2,22 @@
 #include "base.hpp"
 #include "desktop_view.hpp"
 
-HWND tray(){return FindWindowW(L"Shell_TrayWnd",nullptr);}
+DWORD processOf(HWND w){
+    DWORD pid=0;
+    GetWindowThreadProcessId(w,&pid);return pid;
+}
+HWND tray(){
+    DWORD shell=processOf(GetShellWindow());
+    if(shell){
+        HWND w=nullptr;
+        while((w=FindWindowExW(nullptr,w,L"Shell_TrayWnd",nullptr))!=nullptr)
+            if(processOf(w)==shell)return w;
+    }
+    HWND w=nullptr;
+    while((w=FindWindowExW(nullptr,w,L"Shell_TrayWnd",nullptr))!=nullptr)
+        if(processOf(w)!=GetCurrentProcessId())return w;
+    return nullptr;
+}
 wstring classOf(HWND w){
     wchar_t buf[192]{};
     GetClassNameW(w,buf,192);return buf;
@@ -10,10 +25,6 @@ wstring classOf(HWND w){
 wstring caption(HWND w){
     wchar_t buf[512]{};
     GetWindowTextW(w,buf,512);return buf;
-}
-DWORD processOf(HWND w){
-    DWORD pid=0;
-    GetWindowThreadProcessId(w,&pid);return pid;
 }
 wstring processPath(HWND w){
     Handle p(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,processOf(w)));

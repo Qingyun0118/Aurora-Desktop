@@ -9,7 +9,7 @@
 
 [English](README.md) | **简体中文**
 
-[**下载 Windows 11 x64 便携版 v1.1.0**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.1.0/Aurora-Desktop-Windows-x64-v1.1.zip) · [更新说明](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.1.0) · [Windows 使用指南](windows/README.md)
+[**下载 Windows 11 x64 便携版 v1.2.2**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2/Aurora-Desktop-Windows-x64-v1.2.2.zip) · [更新说明](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.2) · [Windows 使用指南](windows/README.md)
 
 ![Aurora Desktop 浅色桌面总览](docs/screenshots/light-desktop.png)
 
@@ -66,7 +66,7 @@
 
 ## Windows 11 轻量化原生版
 
-[下载 v1.1.0 便携 ZIP（7.44 MiB）](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.1.0/Aurora-Desktop-Windows-x64-v1.1.zip)。升级前先退出旧版。将整个压缩包解压到长期保留的目录，运行 `Aurora.exe` 即可预览，确认后点击「启用 Aurora 桌面」。原有固定应用和自定义延迟会保留。
+[下载 v1.2.2 便携 ZIP（7.91 MiB）](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2/Aurora-Desktop-Windows-x64-v1.2.2.zip)。升级前先退出旧版。将整个压缩包解压到长期保留的目录，运行 `Aurora.exe` 即可预览，确认后点击「启用 Aurora 桌面」。原有固定应用和自定义延迟会保留。
 
 <table>
   <tr>
@@ -101,7 +101,14 @@
   </tr>
 </table>
 
-### Windows v1.1.0 新功能
+### Windows v1.2.2 新功能
+
+- **顶栏**　直接操作兼容的后台应用，查看当前输入法和中英文状态。左键点击输入法标识切换键盘布局，右键打开语言设置。其他托盘项目仍可通过「⌃」访问。
+- **桌面分区**　在设置中开启「分区收纳」，拖动分区整理快捷方式和文件，原文件路径保持不变。双击桌面空白处可收起或恢复全部分区。
+- **桌面抽屉**　点击 Dock 九宫格，按名称、拼音全拼或首字母搜索桌面项目。桌面图标隐藏时也能使用。
+- **图标与内存**　Windows 和 Linux 共用新图标。Windows 版优化 Dock 绘制和图标缓存，修复「待整理」分区偶尔消失的问题。
+
+### Dock 与开机自启动
 
 - **分步预览**　触碰主屏幕底边中部只唤出 Dock。悬停运行中的应用图标后显示窗口缩略图，移到缩略图上才进入 Peek 透视。预览模式下，触发位置在 Windows 任务栏上方。
 - **三档悬停速度**　快速、标准、舒缓的预览和透视延迟分别为 150/250、250/400、450/650 毫秒。默认使用标准档，两项延迟都能按 50 毫秒微调。
@@ -111,7 +118,7 @@
 
 ### Windows 运行与恢复
 
-Aurora 使用原生 C++17、Win32、Direct2D、DirectComposition 和 DWM。半透明顶栏提供时钟、天气、电量和系统托盘入口。天气与锁屏由辅助程序按需处理。
+Aurora 使用原生 C++17、Win32、Direct2D 和 DWM。半透明顶栏提供时钟、天气、电量和系统托盘入口。天气与锁屏由辅助程序按需处理。
 
 按 `Ctrl + Alt + F11` 打开设置，按 `Ctrl + Alt + F12` 退出并恢复任务栏。需要还原壁纸与锁屏时，运行 `Restore.cmd`。详见 [Windows 使用、恢复与构建指南](windows/README.md)。
 

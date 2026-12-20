@@ -1,7 +1,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 $build = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'build'
-$zip = Join-Path $build 'release\Aurora-Desktop-Windows-x64-v1.2.1.zip'
+$zip = Join-Path $build 'release\Aurora-Desktop-Windows-x64-v1.2.2.zip'
 $folder = Join-Path $build ('qa-v12-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 Expand-Archive -LiteralPath $zip -DestinationPath $folder
 Write-Output "Test directory: $folder"
@@ -11,7 +11,7 @@ foreach ($file in 'Aurora.exe','AuroraHelper.exe','Restore.cmd','README.md','LIC
 $checks = Join-Path $folder 'checks'
 if (Test-Path -LiteralPath $checks) { throw 'Package contains test state' }
 $exe = Join-Path $folder 'Aurora.exe'
-if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne '1.2.1.0') { throw 'Unexpected executable version' }
+if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne '1.2.2.0') { throw 'Unexpected executable version' }
 function Invoke-AuroraCheck([string]$Mode) {
     $process = Start-Process -FilePath $exe -ArgumentList $Mode -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(60000)) { throw "Timeout: $Mode" }
@@ -26,6 +26,8 @@ foreach ($check in 'render 0','render 1','scale 200','OLE edge and dock register
                    'desktop zones alignment and collision','desktop zone scroll from first to last item',
                    'drawer offline pinyin and initials','IME confirmation cannot launch an app','drawer last item reachable at 200%',
                    'tray overflow preserves clock and logo','tray shared chevron needs exact match',
+                   'IME Pinyin mode and unavailable state','IME layout fallback and profile changes',
+                   'IME scaled hit regions with and without battery','IME and compact bar avoid weather overlap',
                    'tray collapsed targets cannot receive direct clicks','tray flyout has individual targets',
                    'tray ambiguous name cannot invoke another application') {
     if ($log -notcontains "PASS $check") { throw "Missing check: $check" }

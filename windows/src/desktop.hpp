@@ -205,15 +205,25 @@ void drawBattery(Canvas& c,float x,float cy,int pct,bool charging){
     }
 }
 #include "tray_icons.hpp"
+#include "input_method.hpp"
+struct BarLayout {
+    float statusLeft,trayLeft,inputLeft;
+    bool weather;
+    BarLayout(float width,bool battery):
+        statusLeft(width-(battery?154.f:89.f)),trayLeft(statusLeft-36.f),
+        inputLeft(trayLeft-46.f),weather(width/2+228.f<=inputLeft){}
+};
 void drawBar(Canvas& c){
     float w=c.width/c.scale,h=c.height/c.scale;
     bool hasBat=status.battery>=0;
-    float statusLeft=hasBat?w-154.f:w-89.f,trayLeft=statusLeft-36.f;
+    BarLayout layout(w,hasBat);
+    float statusLeft=layout.statusLeft,trayLeft=layout.trayLeft;
     // A zero-alpha layered pixel also drops mouse input.
     c.round({0,0,w,h},0,opt.dark?0x090b11:0x162033,max(.004f,(opt.dark?opt.darkAlpha:opt.lightAlpha)*.01f));
     if(barHot>=0){
         Box rects[]={{4,2,38,h-4},{w/2-115,2,216,h-4},{w/2+107,2,110,h-4},{trayLeft,2,34,h-4},
-            {statusLeft,2,28,h-4},{w-30,2,28,h-4},{statusLeft+28,2,28,h-4},{statusLeft+56,2,68,h-4}};
+            {statusLeft,2,28,h-4},{w-30,2,28,h-4},{statusLeft+28,2,28,h-4},{statusLeft+56,2,68,h-4},
+            {layout.inputLeft,2,46,h-4}};
         c.round(rects[barHot],7,accent(),.42f);
     }
     if(opt.logo)drawWindowsLogo(c,23.f,h/2.f);
@@ -222,10 +232,11 @@ void drawBar(Canvas& c){
     c.text(clock,{w/2-120,1,240,h},14,0,500,1,L"Microsoft YaHei UI",.42f);
     c.text(clock,{w/2-120,0,240,h},14,0xffffff,500,1);
     wstring brief=cache.get(L"brief");
-    if(w>700){
+    if(layout.weather){
         drawWeatherIcon(c,brief,w/2+113,h);
         c.text(brief.empty()?L"天气":brief,{w/2+138,0,84,h},13,0xffffff,500);
     }
+    c.text(InputMethod::current.label,{layout.inputLeft,0,46,h},14,0xffffff,500,1);
     c.glyph(0xe70e,{trayLeft,0,34,h},13,0xffffff);
     c.glyph(status.online?0xe701:0xe774,{statusLeft+3,0,24,h},15,0xffffff);
     c.glyph(status.muted||status.volume<=0?0xe74f:status.volume<45?0xe993:0xe995,{statusLeft+30,0,24,h},15,0xffffff);
@@ -243,16 +254,34 @@ void paintBar(){
 }
 int barHit(int x){
     float w=(barRect.right-barRect.left)/dpi,a=x/dpi;
-    float statusLeft=status.battery>=0?w-154.f:w-89.f,trayLeft=statusLeft-36.f;
+    BarLayout layout(w,status.battery>=0);
+    float statusLeft=layout.statusLeft;
     if(a<45&&opt.logo)return 0;
     if(a>=w-30)return 5;
     if(status.battery>=0&&a>=statusLeft+56)return 7;
     if(a>=statusLeft+28)return 6;
     if(a>=statusLeft)return 4;
-    if(a>=trayLeft)return 3;
-    if(a>=w/2+107&&a<w/2+218&&w>700)return 2;
+    if(a>=layout.trayLeft)return 3;
+    if(a>=layout.inputLeft)return InputMethod::hit;
+    if(a>=w/2+107&&a<w/2+218&&layout.weather)return 2;
     if(std::abs(a-w/2)<106)return 1;
     return -1;
+}
+template<class F>void checkInputBar(F expect){
+    InputMethod::check(expect);
+    const auto oldRect=barRect;
+    const auto oldScale=dpi;
+    const int oldBattery=status.battery;
+    bool fits=true;
+    for(int battery:{-1,100})for(float scale:{1.f,1.25f,1.5f,2.f}){
+        dpi=scale;status.battery=battery;barRect={0,0,px(1536),px(28)};
+        BarLayout row(1536,battery>=0);
+        fits=fits&&barHit(px(row.inputLeft+23))==InputMethod::hit&&
+             barHit(px(row.trayLeft+16))==3&&barHit(px(row.statusLeft+16))==4;
+    }
+    dpi=oldScale;barRect=oldRect;status.battery=oldBattery;
+    expect(fits,L"IME scaled hit regions with and without battery");
+    expect(!BarLayout(800,true).weather&&BarLayout(1024,true).weather,L"IME and compact bar avoid weather overlap");
 }
 void layoutDock(){
     float width=deskW()/dpi;

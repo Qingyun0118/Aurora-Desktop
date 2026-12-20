@@ -2,6 +2,7 @@
 #include <commctrl.h>
 #include <atomic>
 #include "tray_uia.hpp"
+#include "tray_proxy.hpp"
 
 void paintBar();
 void reveal(bool focus=true);
@@ -58,17 +59,32 @@ struct Owners {
     }
 };
 struct Icon {
-    wstring key,label,tip;
+    wstring key,label,tip,exePath;
     NOTIFYICONIDENTIFIER id{sizeof(NOTIFYICONIDENTIFIER)};
     RECT rect{};
     vector<BYTE> image;
+    vector<BYTE> bgra;
+    UINT iconW=0,iconH=0;
+    UINT callbackMsg=0,version=0;
+    DWORD pid=0;
+    bool hasGuid=false,elevated=false;
+    bool directCapable()const{return id.hWnd!=nullptr&&callbackMsg!=0&&!elevated;}
     bool operator==(const Icon& b)const{
-        return key==b.key&&label==b.label&&tip==b.tip&&image==b.image&&
-               id.hWnd==b.id.hWnd&&id.uID==b.id.uID&&IsEqualGUID(id.guidItem,b.id.guidItem);
+        return key==b.key&&label==b.label&&tip==b.tip&&image==b.image&&bgra==b.bgra&&
+               iconW==b.iconW&&iconH==b.iconH&&id.hWnd==b.id.hWnd&&id.uID==b.id.uID&&
+               IsEqualGUID(id.guidItem,b.id.guidItem)&&callbackMsg==b.callbackMsg&&
+               version==b.version&&elevated==b.elevated&&hasGuid==b.hasGuid;
     }
     bool locate(){return Shell_NotifyIconGetRect(&id,&rect)==S_OK;}
 };
+struct BypassOverride {
+    Proxy::Host* host;
+    explicit BypassOverride(Proxy::Host* h):host(h){if(host)++host->bypassRectOverride;}
+    ~BypassOverride(){if(host)--host->bypassRectOverride;}
+};
+Proxy::Host proxy;
 vector<Icon> enumerate(){
+    BypassOverride bypass(&proxy);
     vector<Icon> out;
     Key root(HKEY_CURRENT_USER,L"Control Panel\\NotifyIconSettings");
     if(!root.h||!tray())return out;
@@ -82,9 +98,11 @@ vector<Icon> enumerate(){
         if(!key.h)continue;
         Icon icon;icon.key=name;
         wstring path=executable(key.str(L"ExecutablePath"));
+        icon.exePath=path;
         wstring guid=key.str(L"IconGuid");
         if(!guid.empty()){
             if(FAILED(CLSIDFromString(guid.c_str(),&icon.id.guidItem))||!icon.locate())continue;
+            icon.hasGuid=true;
         }else{
             DWORD uid=0,bytes=sizeof(uid);
             if(RegGetValueW(key.h,nullptr,L"UID",RRF_RT_REG_DWORD,nullptr,&uid,&bytes))continue;
@@ -97,6 +115,7 @@ vector<Icon> enumerate(){
                 if(icon.locate()){live=true;break;}
             }
             if(!live)continue;
+            icon.pid=processOf(icon.id.hWnd);
         }
         icon.image=key.png();if(icon.image.empty())continue;
         icon.label=key.str(L"InitialTooltip");
@@ -105,6 +124,75 @@ vector<Icon> enumerate(){
         out.push_back(move(icon));
     }
     return out;
+}
+// Aurora draws power on the right. Filter only the Shell's own power entry
+// from the left row, before matching by executable or assigning hit targets.
+constexpr GUID shellPower={0x7820ae75,0x23e3,0x4229,{0x82,0xc1,0xe4,0x1c,0xb6,0x7d,0x5b,0x9c}};
+bool isShellPower(const GUID& guid,const wstring& exe,const wstring& tip){
+    if(Proxy::sameGuid(guid,shellPower))return true;
+    if(!Proxy::zeroGuid(guid)||leaf(exe)!=L"explorer.exe")return false;
+    // Older Shell notifications may supply only the localized power tooltip.
+    return tip.find(L"电池")!=wstring::npos||tip.find(L"正在充电")!=wstring::npos||
+           tip.find(L"剩余电量")!=wstring::npos||lower(tip).find(L"battery")!=wstring::npos;
+}
+vector<Icon> mergeWithProxy(vector<Icon> registry,const vector<Proxy::Entry>& live){
+    registry.erase(std::remove_if(registry.begin(),registry.end(),[](const Icon& i){
+        return isShellPower(i.id.guidItem,i.exePath,i.label);
+    }),registry.end());
+    auto skip=[](const Proxy::Entry& e){
+        return !e.hwnd||(leaf(e.exePath)==L"explorer.exe"&&e.callbackMsg==0)||
+               isShellPower(e.guid,e.exePath,e.tip);
+    };
+    std::map<wstring,int> regExeCount,liveExeCount;
+    for(const auto& r:registry)if(!r.exePath.empty())++regExeCount[r.exePath];
+    for(const auto& e:live)if(!e.exePath.empty()&&!skip(e))++liveExeCount[e.exePath];
+
+    auto applyLive=[](Icon& dst,const Proxy::Entry& e){
+        dst.id.hWnd=e.hwnd;
+        dst.id.uID=e.uID;
+        if(e.hasGuid){dst.id.guidItem=e.guid;dst.hasGuid=true;}
+        dst.callbackMsg=e.callbackMsg;
+        dst.version=e.version;
+        dst.pid=e.pid;
+        dst.elevated=e.elevated;
+        if(!e.exePath.empty()&&dst.exePath.empty())dst.exePath=e.exePath;
+        if(!e.tip.empty())dst.tip=e.tip;
+        if(!e.bgra.empty()&&e.iconW&&e.iconH){dst.bgra=e.bgra;dst.iconW=e.iconW;dst.iconH=e.iconH;}
+        if(dst.label.empty())dst.label=!e.tip.empty()?e.tip:leaf(e.exePath);
+    };
+
+    vector<bool> used(registry.size(),false);
+    for(const auto& e:live){
+        if(skip(e))continue;
+        int idx=-1;
+        for(int i=0;i<int(registry.size());++i){
+            if(used[i])continue;
+            const auto& r=registry[i];
+            if((r.id.hWnd&&r.id.hWnd==e.hwnd&&r.id.uID==e.uID)||
+               (e.hasGuid&&r.hasGuid&&Proxy::sameGuid(r.id.guidItem,e.guid))){
+                idx=i;break;
+            }
+        }
+        if(idx<0&&!e.exePath.empty()&&regExeCount[e.exePath]==1&&liveExeCount[e.exePath]==1){
+            for(int i=0;i<int(registry.size());++i){
+                if(!used[i]&&registry[i].exePath==e.exePath){idx=i;break;}
+            }
+        }
+        if(idx>=0){
+            used[idx]=true;
+            applyLive(registry[idx],e);
+            continue;
+        }
+        if(e.bgra.empty()||!e.iconW||!e.iconH)continue;
+        wstring label=!e.tip.empty()?e.tip:leaf(e.exePath);
+        if(label.empty())continue;
+        Icon added;
+        added.key=L"proxy:"+to_wstring(uintptr_t(e.hwnd))+L":"+to_wstring(e.uID);
+        added.label=label;
+        applyLive(added,e);
+        registry.push_back(move(added));
+    }
+    return registry;
 }
 // An overflow icon can share the chevron's rectangle with every other
 // collapsed icon. Only let a unique match select a target, never its index.
@@ -208,6 +296,7 @@ struct Reader {
     vector<Icon> result;
     UINT generation=0;
     void dispatch(const Request& request,vector<Icon>& list){
+        BypassOverride bypass(&proxy);
         auto pos=std::find_if(list.begin(),list.end(),[&](const Icon& i){return i.key==request.key;});
         if(pos==list.end()||!valid(request))return;
         UIA::Client ui;
@@ -246,12 +335,21 @@ struct Reader {
     }
     void loop(){
         HANDLE events[]={cancel,wake};
+        vector<Icon> cachedRegistry;
+        ULONGLONG lastScan=0;
+        UINT lastGen=generation;
         for(;;){
             AcquireSRWLockExclusive(&lock);
             Request request=move(next);next={};auto version=generation;
             ReleaseSRWLockExclusive(&lock);
             if(WaitForSingleObject(cancel,0)==WAIT_OBJECT_0)break;
-            auto icons=enumerate();
+            ULONGLONG now=GetTickCount64();
+            if(version!=lastGen||cachedRegistry.empty()||!request.key.empty()||now-lastScan>=3500){
+                cachedRegistry=enumerate();
+                lastScan=now;
+                lastGen=version;
+            }
+            auto icons=mergeWithProxy(cachedRegistry,proxy.snapshot());
             if(WaitForSingleObject(cancel,0)==WAIT_OBJECT_0)break;
             if(!request.key.empty())dispatch(request,icons);
             AcquireSRWLockExclusive(&lock);
@@ -276,7 +374,8 @@ vector<Icon> icons;
 std::map<wstring,Com<IWICBitmap>> decoded;
 HWND tip=nullptr;
 int hot=-1;
-wstring pressed,hoverText;
+wstring pressed,hoverText,lastClickKey;
+ULONGLONG lastClickAt=0;
 int selectedByRight=0;
 HMENU moreMenu=nullptr;
 struct Layout {
@@ -296,9 +395,31 @@ struct Layout {
     }
 };
 Layout layout(){return Layout((barRect.right-barRect.left)/dpi,opt.logo,int(icons.size()));}
+void syncState(){
+    bool allowOverride=active&&!revealed&&!blocked&&!locked&&bar&&IsWindowVisible(bar);
+    proxy.overrideEnabled.store(allowOverride);
+    vector<Proxy::Anchor> anchors;
+    auto row=layout();
+    for(int i=0;i<int(icons.size());++i){
+        const auto& ic=icons[i];
+        if(!ic.directCapable())continue;
+        int slotIdx=i<row.shown?i:(row.more?row.shown:-1);
+        if(slotIdx<0)continue;
+        float x=row.left+slotIdx*Layout::pitch;
+        RECT r{barRect.left+px(x),barRect.top,barRect.left+px(x+Layout::pitch),barRect.bottom};
+        anchors.push_back({ic.id.hWnd,ic.id.uID,ic.hasGuid,ic.id.guidItem,r});
+    }
+    proxy.setAnchors(move(anchors));
+}
 IWICBitmap* image(const Icon& icon){
     auto& dst=decoded[icon.key];
     if(!dst){
+        if(!icon.bgra.empty()&&icon.iconW&&icon.iconH&&icon.iconW<=256&&icon.iconH<=256&&
+           icon.bgra.size()==size_t(icon.iconW)*icon.iconH*4){
+            if(SUCCEEDED(wic->CreateBitmapFromMemory(icon.iconW,icon.iconH,GUID_WICPixelFormat32bppPBGRA,
+                icon.iconW*4,DWORD(icon.bgra.size()),const_cast<BYTE*>(icon.bgra.data()),dst.put())))
+                return dst.p;
+        }
         Com<IWICStream> source;Com<IWICBitmapDecoder> decoder;Com<IWICBitmapFrameDecode> frame;
         Com<IWICFormatConverter> convert;
         UINT w=0,h=0;
@@ -345,8 +466,9 @@ void showTip(){
     SendMessageW(tip,TTM_TRACKPOSITION,0,MAKELPARAM(barRect.left+px(row.left+hot*row.pitch),barRect.bottom+px(5)));
     SendMessageW(tip,TTM_TRACKACTIVATE,TRUE,LPARAM(&ti));
 }
-void request(const wstring& key,bool right){
+void requestFallback(const wstring& key,bool right){
     if(!reader||locked||blocked||stopping||testing)return;
+    if(key.rfind(L"proxy:",0)==0){reveal(true);return;}
     if(active)reveal(false);
     Request what{key,right,GetTickCount64()+2500};
     if(!GetCursorPos(&what.origin))return;
@@ -355,6 +477,29 @@ void request(const wstring& key,bool right){
     reader->next=move(what);
     ReleaseSRWLockExclusive(&reader->lock);
     SetEvent(reader->wake);
+}
+void activateIcon(const wstring& key,bool right,POINT screenPt){
+    if(locked||blocked||stopping||testing)return;
+    auto it=std::find_if(icons.begin(),icons.end(),[&](const Icon& i){return i.key==key;});
+    if(it!=icons.end()&&it->directCapable()){
+        ULONGLONG now=GetTickCount64();
+        bool dbl=!right&&key==lastClickKey&&(now-lastClickAt)<=GetDoubleClickTime();
+        lastClickKey=(right||dbl)?L"":key;
+        lastClickAt=(right||dbl)?0:now;
+        syncState();
+        Proxy::Entry entry;
+        entry.hwnd=it->id.hWnd;
+        entry.uID=it->id.uID;
+        entry.callbackMsg=it->callbackMsg;
+        entry.version=it->version;
+        entry.hasGuid=it->hasGuid;
+        entry.guid=it->id.guidItem;
+        entry.elevated=it->elevated;
+        entry.pid=it->pid;
+        if(Proxy::dispatchDirect(entry,screenPt,right,dbl))return;
+    }
+    lastClickKey.clear();lastClickAt=0;
+    requestFallback(key,right);
 }
 void popupRemaining(int start){
     if(moreMenu||start>=int(icons.size()))return;
@@ -377,12 +522,16 @@ void popupRemaining(int start){
     }
     inMenu=true;moreMenu=menu;selectedByRight=0;
     SetForegroundWindow(bar);
-    int selected=TrackPopupMenuEx(menu,TPM_RETURNCMD|TPM_LEFTBUTTON,
-        barRect.left+px(layout().left+start*Layout::pitch),barRect.bottom,bar,nullptr);
+    POINT anchor{barRect.left+px(layout().left+start*Layout::pitch),barRect.bottom};
+    int selected=TrackPopupMenuEx(menu,TPM_RETURNCMD|TPM_LEFTBUTTON,anchor.x,anchor.y,bar,nullptr);
     DestroyMenu(menu);moreMenu=nullptr;inMenu=false;PostMessageW(bar,WM_NULL,0,0);
     for(auto image:images)DeleteObject(image);
     if(selectedByRight)selected=selectedByRight;
-    if(selected>0&&selected<=int(keys.size()))request(keys[selected-1],selectedByRight!=0);
+    if(selected>0&&selected<=int(keys.size())){
+        POINT pt=anchor;
+        GetCursorPos(&pt);
+        activateIcon(keys[selected-1],selectedByRight!=0,pt);
+    }
 }
 void receive(){
     if(!reader)return;
@@ -391,7 +540,9 @@ void receive(){
     ReleaseSRWLockExclusive(&reader->lock);
     decoded.clear();hover(-1);
     incoming.erase(std::remove_if(incoming.begin(),incoming.end(),[](const Icon& i){return !image(i);}),incoming.end());
-    icons=move(incoming);paintBar();
+    icons=move(incoming);
+    syncState();
+    paintBar();
 }
 bool message(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(!w||w!=bar||!reader)return false;
@@ -417,27 +568,36 @@ bool message(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(!same||hit<0)return wasIcon||hit>=0;
     hover(-1);paintBar();
     if(hit==row.shown)popupRemaining(hit);
-    else request(key,msg==WM_RBUTTONUP);
+    else{
+        POINT pt{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+        ClientToScreen(bar,&pt);
+        activateIcon(key,msg==WM_RBUTTONUP,pt);
+    }
     return true;
 }
+bool ignoreSelfBroadcast(){return proxy.ignoreSelfBroadcast();}
 void explorerRestarted(){
     if(!reader)return;
     AcquireSRWLockExclusive(&reader->lock);
     ++latest;++reader->generation;reader->next={};reader->result.clear();
     ReleaseSRWLockExclusive(&reader->lock);
-    icons.clear();decoded.clear();hover(-1);pressed.clear();SetEvent(reader->wake);
+    icons.clear();decoded.clear();hover(-1);pressed.clear();lastClickKey.clear();lastClickAt=0;
+    proxy.explorerRestarted();
+    SetEvent(reader->wake);
 }
 void start(){
     if(reader)return;
     reader=std::make_shared<Reader>();reader->recipient=bar;
     if(!reader->cancel||!reader->wake){reader.reset();return;}
+    proxy.start(reader->wake);
     auto data=new std::shared_ptr<Reader>(reader);
     thread=CreateThread(nullptr,0,Reader::entry,data,0,nullptr);
-    if(!thread){delete data;reader.reset();return;}
+    if(!thread){proxy.stop();delete data;reader.reset();return;}
     INITCOMMONCONTROLSEX cc{sizeof(cc),ICC_WIN95_CLASSES};InitCommonControlsEx(&cc);
     tip=CreateWindowExW(WS_EX_TOPMOST|WS_EX_NOACTIVATE,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_NOPREFIX|TTS_ALWAYSTIP,
         CW_USEDEFAULT,CW_USEDEFAULT,CW_USEDEFAULT,CW_USEDEFAULT,bar,nullptr,GetModuleHandleW(nullptr),nullptr);
     if(tip){auto ti=info();SendMessageW(tip,TTM_ADDTOOLW,0,LPARAM(&ti));SendMessageW(tip,TTM_SETMAXTIPWIDTH,0,px(380));}
+    syncState();
 }
 void stop(){
     if(!reader)return;
@@ -446,7 +606,8 @@ void stop(){
     if(tip){DestroyWindow(tip);tip=nullptr;}
     AcquireSRWLockExclusive(&reader->lock);reader->recipient=nullptr;ReleaseSRWLockExclusive(&reader->lock);
     SetEvent(reader->cancel);WaitForSingleObject(thread,900);CloseHandle(thread);thread=nullptr;
-    reader.reset();icons.clear();decoded.clear();
+    proxy.stop();
+    reader.reset();icons.clear();decoded.clear();lastClickKey.clear();lastClickAt=0;
 }
 template<class F>void check(F expect){
     Layout fit(1536,true,14),narrow(768,true,16),tiny(320,true,20),plain(1536,false,3);
@@ -466,5 +627,54 @@ template<class F>void check(F expect){
     sample[0].label=L"OneDrive";sample[1].label=L"微信";
     expect(match(sample,L"新状态",box,true)==0&&match(sample,L"微信",box,true)<0&&match(sample,L"未知",box,false)<0,
            L"tray button identity and status change");
+
+    // Proxy wire parsing, rect override, direct capability, and merge checks
+    std::map<std::pair<HWND,UINT>,Proxy::Entry> table;
+    Proxy::ShellTrayData pkt{};
+    pkt.magic=0x11111111u;pkt.message=NIM_ADD;pkt.nid.hWnd=0x1234;pkt.nid.uID=7;
+    expect(!Proxy::applyWirePacket(table,&pkt,sizeof(pkt),nullptr,false),L"proxy rejects invalid wire magic");
+    pkt.magic=Proxy::kTrayMagic;pkt.nid.uFlags=NIF_MESSAGE|NIF_TIP;pkt.nid.uCallbackMessage=WM_APP+5;
+    wcscpy(pkt.nid.szTip,L"微信 - 未读 2 条");
+    expect(Proxy::applyWirePacket(table,&pkt,sizeof(pkt),nullptr,false)&&table.size()==1,L"proxy parses NIM_ADD wire packet");
+    auto& e=table[{HWND(uintptr_t(0x1234)),7}];
+    expect(e.callbackMsg==WM_APP+5&&e.tip==L"微信 - 未读 2 条"&&e.directCapable(),L"proxy extracts callback and live tooltip");
+    pkt.message=NIM_SETVERSION;pkt.nid.uTimeoutOrVersion=NOTIFYICON_VERSION_4;
+    expect(Proxy::applyWirePacket(table,&pkt,sizeof(pkt),nullptr,false)&&e.version==NOTIFYICON_VERSION_4,L"proxy tracks NIM_SETVERSION");
+    Proxy::ShellTrayData pktV4{};
+    pktV4.magic=Proxy::kTrayMagic;pktV4.message=NIM_ADD;pktV4.nid.hWnd=0x2345;pktV4.nid.uID=0;
+    pktV4.nid.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP|NIF_SHOWTIP;pktV4.nid.uCallbackMessage=0x8385;
+    pktV4.nid.uTimeoutOrVersion=NOTIFYICON_VERSION_4;
+    expect(Proxy::applyWirePacket(table,&pktV4,sizeof(pktV4),nullptr,false)&&
+           table[{HWND(uintptr_t(0x2345)),0}].version==NOTIFYICON_VERSION_4,L"proxy detects v4 carried inside NIM_ADD");
+    table.erase({HWND(uintptr_t(0x2345)),0});
+    pkt.message=NIM_MODIFY;pkt.nid.uFlags=NIF_STATE;pkt.nid.dwState=NIS_HIDDEN;pkt.nid.dwStateMask=NIS_HIDDEN;
+    expect(Proxy::applyWirePacket(table,&pkt,sizeof(pkt),nullptr,false)&&e.hidden,L"proxy tracks NIS_HIDDEN state");
+    pkt.message=NIM_DELETE;
+    expect(Proxy::applyWirePacket(table,&pkt,sizeof(pkt),nullptr,false)&&table.empty(),L"proxy removes icon on NIM_DELETE");
+
+    vector<Proxy::Anchor> anchors={{HWND(uintptr_t(0x1234)),7,false,{},{300,0,326,28}}};
+    Proxy::RectQueryWire rq{};rq.magic=Proxy::kTrayMagic;rq.hWnd=0x1234;rq.uID=7;rq.message=1;
+    LRESULT lr1=0,lr2=0;
+    bool ok1=Proxy::encodeRectQuery(anchors,rq,lr1);rq.message=2;
+    bool ok2=Proxy::encodeRectQuery(anchors,rq,lr2);
+    expect(ok1&&ok2&&LOWORD(lr1)==300&&HIWORD(lr1)==0&&LOWORD(lr2)==26&&HIWORD(lr2)==28,L"proxy encodes top-bar rect for Shell_NotifyIconGetRect");
+
+    vector<Icon> reg(2);
+    reg[0].key=L"wx";reg[0].label=L"微信";reg[0].exePath=L"c:\\weixin.exe";reg[0].id.hWnd=HWND(uintptr_t(0x1234));reg[0].id.uID=7;
+    reg[1].key=L"nv";reg[1].label=L"NVIDIA";reg[1].exePath=L"c:\\nv.exe";
+    Proxy::Entry liveWx;liveWx.hwnd=HWND(uintptr_t(0x1234));liveWx.uID=7;liveWx.callbackMsg=0x8385;liveWx.tip=L"微信 在线";liveWx.exePath=L"c:\\weixin.exe";
+    Proxy::Entry liveSys;liveSys.hwnd=HWND(uintptr_t(0x9999));liveSys.uID=100;liveSys.callbackMsg=0;liveSys.exePath=L"c:\\windows\\explorer.exe";
+    Proxy::Entry liveAdmin;liveAdmin.hwnd=HWND(uintptr_t(0x5678));liveAdmin.uID=1;liveAdmin.callbackMsg=0x8001;liveAdmin.elevated=true;
+    liveAdmin.exePath=L"c:\\admin.exe";liveAdmin.tip=L"AdminTool";liveAdmin.iconW=1;liveAdmin.iconH=1;liveAdmin.bgra={0,0,0,255};
+    auto merged=mergeWithProxy(reg,{liveWx,liveSys,liveAdmin});
+    expect(merged.size()==3&&merged[0].directCapable()&&merged[0].tip==L"微信 在线"&&
+           !merged[1].directCapable()&&!merged[2].directCapable(),L"proxy merge preserves direct, fallback and skips explorer internal");
+    Icon battery; battery.id.guidItem=shellPower;battery.hasGuid=true;
+    auto power=liveAdmin;power.hasGuid=true;power.guid=shellPower;power.tip=L"100%";
+    expect(mergeWithProxy({battery},{power}).empty(),L"system battery excluded from both left tray sources");
+    power.hasGuid=false;power.guid={};power.tip=L"电池状态：正在充电";power.exePath=liveSys.exePath;
+    liveAdmin.tip=L"Battery monitor";
+    auto remaining=mergeWithProxy({},{power,liveAdmin});
+    expect(remaining.size()==1&&remaining[0].tip==liveAdmin.tip,L"keep third party battery tools");
 }
 }
