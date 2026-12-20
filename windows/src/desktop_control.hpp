@@ -7,6 +7,8 @@
 namespace DesktopControl {
 constexpr UINT_PTR watchTimer=40,filesTimer=41,iconsTimer=42;
 inline bool initialized=false,unreadable=false,busy=false,showing=false,viewReady=false;
+inline int failStreak=0;
+inline ULONGLONG nextRetry=0;
 inline bool needIconsHidden(bool grouped,bool collapsed){return grouped||collapsed;}
 
 // The shell owns all ordinary desktop clicks. Raw input only observes mouse
@@ -74,9 +76,13 @@ inline void render(){
         if(!drawerWindow)DesktopItems::icons.releaseIdle();
     }else if(!busy){
         showing=syncZones(true);
-        if(!showing){
+        if(showing){
+            failStreak=0;nextRetry=0;
+        }else{
             syncZones(false);
             viewReady=false;
+            ++failStreak;
+            nextRetry=GetTickCount64()+min<ULONGLONG>(30000ULL,2500ULL*failStreak);
             DesktopView::apply(false);
             notice=L"无法显示分区，已请求恢复桌面图标。";
         }
@@ -102,6 +108,7 @@ inline void change(bool grouped,bool hidden){
         if(unreadable)notice=L"分区配置无法读取，原有数据已保留。";
         return;
     }
+    failStreak=0;nextRetry=0;
     bool oldGroup=organizer.enabled,oldHidden=organizer.hidden;
     if(!organizer.setState(grouped,hidden))return;
     // Both grouped states keep Explorer's icons hidden. Switching between
@@ -138,7 +145,7 @@ inline void load(){
 }
 inline void enter(){
     if(testing||unreadable||initialized)return;
-    initialized=true;
+    initialized=true;failStreak=0;nextRetry=0;
     if(!listen(true))notice=L"双击显隐不可用，可在桌面收纳中切换。";
     SetTimer(host,watchTimer,1000,nullptr);
     reconcile();
@@ -168,7 +175,7 @@ inline void tick(UINT_PTR id){
         if(DesktopItems::icons.collect())redrawIcons();
     }else if(id==watchTimer&&initialized&&!locked&&!busy){
         if(visible()&&showing)showing=syncZones(true);
-        if(!viewReady||(visible()&&!showing))reconcile();
+        if((!viewReady||(visible()&&!showing))&&GetTickCount64()>=nextRetry)reconcile();
     }
 }
 }

@@ -9,7 +9,7 @@
 
 [English](README.md) | **简体中文**
 
-[**下载 Windows 11 x64 便携版 v1.2.2**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2/Aurora-Desktop-Windows-x64-v1.2.2.zip) · [更新说明](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.2) · [Windows 使用指南](windows/README.md)
+[**下载 Windows 11 x64 便携版 v1.2.2.1**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2.1/Aurora-Desktop-Windows-x64-v1.2.2.1.zip) · [更新说明](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.2.1) · [Windows 使用指南](windows/README.md)
 
 ![Aurora Desktop 浅色桌面总览](docs/screenshots/light-desktop.png)
 
@@ -66,7 +66,7 @@
 
 ## Windows 11 轻量化原生版
 
-[下载 v1.2.2 便携 ZIP（7.91 MiB）](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2/Aurora-Desktop-Windows-x64-v1.2.2.zip)。升级前先退出旧版。将整个压缩包解压到长期保留的目录，运行 `Aurora.exe` 即可预览，确认后点击「启用 Aurora 桌面」。原有固定应用和自定义延迟会保留。
+[下载 v1.2.2.1 便携 ZIP（7.89 MiB）](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2.1/Aurora-Desktop-Windows-x64-v1.2.2.1.zip)。升级前先退出旧版。将整个压缩包解压到长期保留的目录，运行 `Aurora.exe` 即可预览，确认后点击「启用 Aurora 桌面」。原有固定应用和自定义延迟会保留。
 
 <table>
   <tr>
@@ -101,12 +101,26 @@
   </tr>
 </table>
 
-### Windows v1.2.2 新功能
+### Windows v1.2.2 / v1.2.2.1 新功能
 
-- **顶栏**　直接操作兼容的后台应用，查看当前输入法和中英文状态。左键点击输入法标识切换键盘布局，右键打开语言设置。其他托盘项目仍可通过「⌃」访问。
-- **桌面分区**　在设置中开启「分区收纳」，拖动分区整理快捷方式和文件，原文件路径保持不变。双击桌面空白处可收起或恢复全部分区。
-- **桌面抽屉**　点击 Dock 九宫格，按名称、拼音全拼或首字母搜索桌面项目。桌面图标隐藏时也能使用。
-- **图标与内存**　Windows 和 Linux 共用新图标。Windows 版优化 Dock 绘制和图标缓存，修复「待整理」分区偶尔消失的问题。
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/v1.2.2-fig1.png" alt="Windows 11 v1.2.2 顶栏托盘直达、输入法状态与悬浮 Dock 预览" />
+      <br /><sub><b>v1.2.2 · 顶栏直达、输入法与悬浮 Dock</b> · 顶栏左侧直接操作后台托盘应用、右侧实时显示输入法状态（<code>中拼</code>），配合悬浮 Dock 窗口缩略图预览与九宫格桌面抽屉</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/v1.2.2-fig2.png" alt="Windows 11 v1.2.2 桌面虚拟分区收纳" />
+      <br /><sub><b>v1.2.2 · 桌面虚拟分区收纳</b> · 自定义毛玻璃分区整理桌面项目（不移动真实文件路径），双击桌面空白处一键收起或恢复</sub>
+    </td>
+  </tr>
+</table>
+
+- **顶栏与后台应用直达**　在顶栏左侧直接单击、双击或右键操作兼容的后台应用（不弹出底部 Windows 任务栏），右侧实时查看当前输入法和中英文状态（如 `中拼`）。左键点击输入法标识切换键盘布局，右键打开语言设置；高权限或特殊系统托盘项仍可通过「⌃」访问原生托盘。
+- **桌面分区收纳**　在设置中开启「分区收纳」，自由新建和拖动分区整理快捷方式与文件，原文件路径保持不变；双击桌面空白处可一键收起或恢复全部图标与分区。
+- **桌面抽屉**　点击 Dock 九宫格，支持按名称、拼音全拼或首字母搜索桌面项目，桌面图标隐藏时也能随时唤出。
+- **图标与内存优化**　Windows 和 Linux 共用全新极光 A 应用图标；Windows 版优化 Dock 绘制与闲置图标缓存释放，修复「待整理」分区偶尔消失的问题。
+- **v1.2.2.1 问题修复**　通过 Explorer Shell COM 启动应用，修复从 Aurora 启动的应用（如微信、阿伟云）最小化到托盘后在任务管理器中归并到 `Aurora Desktop` 下的问题；修复 `TaskbarCreated` 广播自激循环与高权限窗口（如任务管理器）导致的桌面原图标/收纳分区来回闪烁问题；增加托盘代理 Z-order 自动恢复机制。
 
 ### Dock 与开机自启动
 

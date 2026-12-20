@@ -4,7 +4,7 @@ $root=Split-Path -Parent $PSScriptRoot
 $build=Join-Path $root 'build'
 $bin=Join-Path $build 'win'
 $out=Join-Path $build 'release'
-$package=Join-Path $out 'Aurora-Desktop-Windows-x64-v1.2.2'
+$package=Join-Path $out 'Aurora-Desktop-Windows-x64-v1.2.2.1'
 if($RefreshMedia -or -not (Test-Path -LiteralPath "$build\media\icons\calc.png")){
     if($Offline){ throw 'Missing offline assets. Run windows/media.ps1 first.' }
     & "$PSScriptRoot\media.ps1"
@@ -20,8 +20,8 @@ if(-not $PackageOnly){
     ctest --test-dir $bin --output-on-failure
     if($LASTEXITCODE){throw 'CTest failed'}
 }
-if((Get-Item -LiteralPath "$bin\Aurora.exe").VersionInfo.FileVersion -ne '1.2.2.0'){
-    throw 'Expected a freshly built Aurora v1.2.2 executable'
+if((Get-Item -LiteralPath "$bin\Aurora.exe").VersionInfo.FileVersion -ne '1.2.2.1'){
+    throw 'Expected a freshly built Aurora v1.2.2.1 executable'
 }
 cmake --install $bin --prefix $package
 if($LASTEXITCODE){throw 'Installation failed'}

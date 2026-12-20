@@ -343,6 +343,7 @@ struct Reader {
             Request request=move(next);next={};auto version=generation;
             ReleaseSRWLockExclusive(&lock);
             if(WaitForSingleObject(cancel,0)==WAIT_OBJECT_0)break;
+            if(active&&!revealed)proxy.ensureTopmost(true);
             ULONGLONG now=GetTickCount64();
             if(version!=lastGen||cachedRegistry.empty()||!request.key.empty()||now-lastScan>=3500){
                 cachedRegistry=enumerate();
@@ -398,6 +399,7 @@ Layout layout(){return Layout((barRect.right-barRect.left)/dpi,opt.logo,int(icon
 void syncState(){
     bool allowOverride=active&&!revealed&&!blocked&&!locked&&bar&&IsWindowVisible(bar);
     proxy.overrideEnabled.store(allowOverride);
+    if(active&&!revealed)proxy.ensureTopmost(true);
     vector<Proxy::Anchor> anchors;
     auto row=layout();
     for(int i=0;i<int(icons.size());++i){

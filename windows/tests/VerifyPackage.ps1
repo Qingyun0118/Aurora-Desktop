@@ -1,7 +1,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 $build = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'build'
-$zip = Join-Path $build 'release\Aurora-Desktop-Windows-x64-v1.2.2.zip'
+$zip = Join-Path $build 'release\Aurora-Desktop-Windows-x64-v1.2.2.1.zip'
 $folder = Join-Path $build ('qa-v12-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 Expand-Archive -LiteralPath $zip -DestinationPath $folder
 Write-Output "Test directory: $folder"
@@ -11,7 +11,7 @@ foreach ($file in 'Aurora.exe','AuroraHelper.exe','Restore.cmd','README.md','LIC
 $checks = Join-Path $folder 'checks'
 if (Test-Path -LiteralPath $checks) { throw 'Package contains test state' }
 $exe = Join-Path $folder 'Aurora.exe'
-if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne '1.2.2.0') { throw 'Unexpected executable version' }
+if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne '1.2.2.1') { throw 'Unexpected executable version' }
 function Invoke-AuroraCheck([string]$Mode) {
     $process = Start-Process -FilePath $exe -ArgumentList $Mode -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(60000)) { throw "Timeout: $Mode" }

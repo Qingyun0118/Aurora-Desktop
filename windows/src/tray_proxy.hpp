@@ -257,13 +257,19 @@ class Host {
 public:
     static constexpr UINT kMsgStop = WM_APP + 201;
     static constexpr UINT kMsgReassert = WM_APP + 202;
+    static constexpr UINT kMsgEnsureTopmost = WM_APP + 203;
 
     std::atomic<int> bypassRectOverride{0};
     std::atomic<bool> overrideEnabled{false};
 
+    HWND hwnd() const { return hwnd_.load(); }
+
     bool start(HANDLE wakeEvent) {
         if (thread_) return true;
         wake_ = wakeEvent;
+        HWND real = tray();
+        knownExplorerTray_.store(real);
+        knownExplorerPid_.store(real ? processOf(real) : 0);
         ready_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         if (!ready_) return false;
         thread_ = CreateThread(nullptr, 0, &Host::threadEntry, this, 0, &threadId_);
@@ -275,19 +281,19 @@ public:
         WaitForSingleObject(ready_, 2500);
         CloseHandle(ready_);
         ready_ = nullptr;
-        return hwnd_ != nullptr;
+        return hwnd_.load() != nullptr;
     }
 
     void stop() {
         if (!thread_) return;
-        HWND w = hwnd_;
+        HWND w = hwnd_.load();
         if (w) PostMessageW(w, kMsgStop, 0, 0);
         else if (threadId_) PostThreadMessageW(threadId_, WM_QUIT, 0, 0);
         WaitForSingleObject(thread_, 1500);
         CloseHandle(thread_);
         thread_ = nullptr;
         threadId_ = 0;
-        hwnd_ = nullptr;
+        hwnd_.store(nullptr);
         AcquireSRWLockExclusive(&lock_);
         entries_.clear();
         anchors_.clear();
@@ -295,16 +301,29 @@ public:
     }
 
     void explorerRestarted() {
+        HWND real = tray();
+        knownExplorerTray_.store(real);
+        knownExplorerPid_.store(real ? processOf(real) : 0);
         AcquireSRWLockExclusive(&lock_);
         entries_.clear();
         ReleaseSRWLockExclusive(&lock_);
-        if (hwnd_) PostMessageW(hwnd_, kMsgReassert, 0, 0);
+        HWND w = hwnd_.load();
+        if (w) PostMessageW(w, kMsgReassert, 0, 0);
+    }
+
+    void ensureTopmost(bool allowRebroadcast) {
+        HWND w = hwnd_.load();
+        if (!w) return;
+        if (FindWindowW(L"Shell_TrayWnd", nullptr) == w && initialBroadcastDone_.load()) return;
+        PostMessageW(w, kMsgEnsureTopmost, allowRebroadcast ? 1 : 0, 0);
     }
 
     bool ignoreSelfBroadcast() const {
         HWND current = tray();
-        return current != nullptr && current == broadcastExplorer_.load() &&
-               GetTickCount64() <= ignoreBroadcastUntil_.load();
+        DWORD pid = current ? processOf(current) : 0;
+        HWND known = knownExplorerTray_.load();
+        DWORD knownPid = knownExplorerPid_.load();
+        return current != nullptr && known != nullptr && current == known && pid == knownPid;
     }
 
     vector<Entry> snapshot() {
@@ -336,21 +355,45 @@ private:
     HANDLE ready_ = nullptr;
     HANDLE wake_ = nullptr;
     DWORD threadId_ = 0;
-    HWND hwnd_ = nullptr;
+    std::atomic<HWND> hwnd_{nullptr};
     HWND notifyChild_ = nullptr;
     Com<IWICImagingFactory> wicLocal_;
-    std::atomic<HWND> broadcastExplorer_{nullptr};
-    std::atomic<ULONGLONG> ignoreBroadcastUntil_{0};
+    std::atomic<HWND> knownExplorerTray_{nullptr};
+    std::atomic<DWORD> knownExplorerPid_{0};
+    std::atomic<bool> initialBroadcastDone_{false};
+    ULONGLONG lastBroadcastAt_ = 0;
 
     static Host* activeInstance_;
 
-    void broadcastTaskbarCreated() {
+    struct BroadcastCtx {
+        UINT msg;
+        DWORD selfPid;
+        DWORD shellPid;
+    };
+
+    static BOOL CALLBACK broadcastEnum(HWND w, LPARAM lp) {
+        auto* ctx = reinterpret_cast<const BroadcastCtx*>(lp);
+        DWORD pid = processOf(w);
+        if (!pid || pid == ctx->selfPid || (ctx->shellPid && pid == ctx->shellPid)) return TRUE;
+        SendNotifyMessageW(w, ctx->msg, 0, 0);
+        return TRUE;
+    }
+
+    void broadcastTaskbarCreated(bool force = false) {
+        ULONGLONG now = GetTickCount64();
+        if (!force && lastBroadcastAt_ && now - lastBroadcastAt_ < 4000) return;
         HWND real = tray();
         if (!real) return;
-        broadcastExplorer_.store(real);
-        ignoreBroadcastUntil_.store(GetTickCount64() + 1800);
+        DWORD shellPid = processOf(real);
+        knownExplorerTray_.store(real);
+        knownExplorerPid_.store(shellPid);
         UINT msg = RegisterWindowMessageW(L"TaskbarCreated");
-        if (msg) SendNotifyMessageW(HWND_BROADCAST, msg, 0, 0);
+        if (!msg) return;
+        lastBroadcastAt_ = now;
+        initialBroadcastDone_.store(true);
+        // Notify third-party tray apps only; never disturb Explorer or Aurora itself.
+        BroadcastCtx ctx{msg, GetCurrentProcessId(), shellPid};
+        EnumWindows(&Host::broadcastEnum, LPARAM(&ctx));
     }
 
     LRESULT forwardToExplorer(UINT msg, WPARAM wp, LPARAM lp) {
@@ -368,7 +411,22 @@ private:
         }
         if (msg == kMsgReassert) {
             SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            broadcastTaskbarCreated();
+            if (FindWindowW(L"Shell_TrayWnd", nullptr) == w) broadcastTaskbarCreated(true);
+            else initialBroadcastDone_.store(false);
+            return 0;
+        }
+        if (msg == kMsgEnsureTopmost) {
+            HWND real = tray();
+            if (real && !IsWindowVisible(real)) {
+                bool wasFirst = FindWindowW(L"Shell_TrayWnd", nullptr) == w;
+                if (!wasFirst) {
+                    SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+                if (FindWindowW(L"Shell_TrayWnd", nullptr) == w &&
+                    ((!wasFirst && wp != 0) || !initialBroadcastDone_.load())) {
+                    broadcastTaskbarCreated(false);
+                }
+            }
             return 0;
         }
         if (msg == WM_COPYDATA) {
@@ -426,24 +484,26 @@ private:
         bool regChild = RegisterClassExW(&wcChild) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
 
         activeInstance_ = this;
+        HWND created = nullptr;
         if (regMain) {
-            hwnd_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                                    L"Shell_TrayWnd", L"", WS_POPUP, 0, 0, 0, 0,
-                                    nullptr, nullptr, inst, nullptr);
+            created = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                                      L"Shell_TrayWnd", L"", WS_POPUP, 0, 0, 0, 0,
+                                      nullptr, nullptr, inst, nullptr);
         }
-        if (hwnd_) {
+        hwnd_.store(created);
+        if (created) {
             if (regChild) {
                 notifyChild_ = CreateWindowExW(0, L"TrayNotifyWnd", L"", WS_CHILD, 0, 0, 0, 0,
-                                               hwnd_, nullptr, inst, nullptr);
+                                               created, nullptr, inst, nullptr);
             }
             CHANGEFILTERSTRUCT cfs{sizeof(cfs)};
-            ChangeWindowMessageFilterEx(hwnd_, WM_COPYDATA, MSGFLT_ALLOW, &cfs);
-            SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            ChangeWindowMessageFilterEx(created, WM_COPYDATA, MSGFLT_ALLOW, &cfs);
+            SetWindowPos(created, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
         if (ready_) SetEvent(ready_);
 
-        if (hwnd_) {
-            broadcastTaskbarCreated();
+        if (created) {
+            if (FindWindowW(L"Shell_TrayWnd", nullptr) == created) broadcastTaskbarCreated(true);
             MSG msg{};
             while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
                 TranslateMessage(&msg);
@@ -451,11 +511,12 @@ private:
             }
         }
 
-        if (notifyChild_) {
+        if (notifyChild_ && IsWindow(notifyChild_)) {
             DestroyWindow(notifyChild_);
-            notifyChild_ = nullptr;
         }
-        hwnd_ = nullptr;
+        notifyChild_ = nullptr;
+        hwnd_.store(nullptr);
+        initialBroadcastDone_.store(false);
         activeInstance_ = nullptr;
         UnregisterClassW(L"TrayNotifyWnd", inst);
         UnregisterClassW(L"Shell_TrayWnd", inst);

@@ -186,6 +186,7 @@ inline bool Organizer::launch(const wstring& id){
     if(testing)return false;
     for(auto& item:items)if(item.id==id){
         const wstring path=item.path;
+        if(!path.empty()&&exists(path)&&launchViaExplorer(path,nullptr,nullptr,L"open",SW_SHOWNORMAL))return true;
         PIDLIST_ABSOLUTE pidl=nullptr;
         if(FAILED(SHParseDisplayName(path.c_str(),nullptr,&pidl,0,nullptr)))break;
         SHELLEXECUTEINFOW info{sizeof(info)};

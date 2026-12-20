@@ -5,6 +5,9 @@
 #include <ole2.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shldisp.h>
+#include <exdisp.h>
+#include <shlguid.h>
 #include <shlwapi.h>
 #include <commdlg.h>
 #include <dwmapi.h>
@@ -95,7 +98,45 @@ wstring sysPath(const wchar_t *name){
 }
 wstring exe=exePath(), folder=exe.substr(0,exe.find_last_of(L'\\')), media=folder+L"\\media", stateDir;
 bool testing=false;
+// Delegate user-app launches to Explorer's desktop shell so spawned apps have
+// explorer.exe as ParentProcessId (never folded under Aurora in Task Manager
+// when hidden to the system tray). Falls back to ShellExecuteW if unavailable.
+inline bool launchViaExplorer(const wstring& file,const wchar_t* args=nullptr,const wchar_t* dir=nullptr,const wchar_t* verb=L"open",int show=SW_SHOWNORMAL){
+    if(file.empty())return false;
+    Com<IShellWindows> sw;
+    if(FAILED(CoCreateInstance(CLSID_ShellWindows,nullptr,CLSCTX_LOCAL_SERVER,IID_IShellWindows,(void**)sw.put()))||!sw)return false;
+    VARIANT loc{};loc.vt=VT_I4;loc.lVal=CSIDL_DESKTOP;
+    VARIANT empty{};long hwnd=0;
+    Com<IDispatch> disp;
+    if(FAILED(sw->FindWindowSW(&loc,&empty,SWC_DESKTOP,&hwnd,SWFO_NEEDDISPATCH,disp.put()))||!disp)return false;
+    Com<IServiceProvider> sp;
+    if(FAILED(disp->QueryInterface(IID_IServiceProvider,(void**)sp.put()))||!sp)return false;
+    Com<IShellBrowser> sb;
+    if(FAILED(sp->QueryService(SID_STopLevelBrowser,IID_IShellBrowser,(void**)sb.put()))||!sb)return false;
+    Com<IShellView> sv;
+    if(FAILED(sb->QueryActiveShellView(sv.put()))||!sv)return false;
+    Com<IDispatch> bg;
+    if(FAILED(sv->GetItemObject(SVGIO_BACKGROUND,IID_IDispatch,(void**)bg.put()))||!bg)return false;
+    Com<IShellFolderViewDual> sfvd;
+    if(FAILED(bg->QueryInterface(IID_IShellFolderViewDual,(void**)sfvd.put()))||!sfvd)return false;
+    Com<IDispatch> appDisp;
+    if(FAILED(sfvd->get_Application(appDisp.put()))||!appDisp)return false;
+    Com<IShellDispatch2> sd;
+    if(FAILED(appDisp->QueryInterface(IID_IShellDispatch2,(void**)sd.put()))||!sd)return false;
+    BSTR bFile=SysAllocString(file.c_str());
+    if(!bFile)return false;
+    VARIANT vArgs{},vDir{},vVerb{},vShow{};
+    if(args&&*args){vArgs.vt=VT_BSTR;vArgs.bstrVal=SysAllocString(args);}
+    if(dir&&*dir){vDir.vt=VT_BSTR;vDir.bstrVal=SysAllocString(dir);}
+    if(verb&&*verb){vVerb.vt=VT_BSTR;vVerb.bstrVal=SysAllocString(verb);}
+    vShow.vt=VT_I4;vShow.lVal=show;
+    HRESULT hr=sd->ShellExecute(bFile,vArgs,vDir,vVerb,vShow);
+    SysFreeString(bFile);
+    VariantClear(&vArgs);VariantClear(&vDir);VariantClear(&vVerb);
+    return SUCCEEDED(hr);
+}
 void openItem(const wstring& target,const wchar_t* args=nullptr){
+    if(launchViaExplorer(target,args,nullptr,L"open",SW_SHOWNORMAL))return;
     ShellExecuteW(nullptr,L"open",target.c_str(),args,nullptr,SW_SHOWNORMAL);
 }
 bool writeBytes(const wstring& path,const void* bytes,DWORD length){

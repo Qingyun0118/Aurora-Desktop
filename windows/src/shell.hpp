@@ -57,8 +57,11 @@ struct Group{
     Launcher launcher()const{return {path,args,work,name};}
     bool pinnable()const{return !path.empty()&&leaf(lower(path))!=L"applicationframehost.exe";}
     void launch()const{
-        if(!path.empty())ShellExecuteW(nullptr,L"open",path.c_str(),args.empty()?nullptr:args.c_str(),
-                                      work.empty()?nullptr:work.c_str(),SW_SHOWNORMAL);
+        if(path.empty())return;
+        const wchar_t* a=args.empty()?nullptr:args.c_str();
+        const wchar_t* w=work.empty()?nullptr:work.c_str();
+        if(!launchViaExplorer(path,a,w,L"open",SW_SHOWNORMAL))
+            ShellExecuteW(nullptr,L"open",path.c_str(),a,w,SW_SHOWNORMAL);
     }
 };
 bool launcherFromFile(const wstring& file,Launcher& app){

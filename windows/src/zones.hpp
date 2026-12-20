@@ -572,7 +572,21 @@ inline bool stack(HWND layer){
     stacking=true;
     for(auto& entry:panels){
         HWND w=entry.second.window;
-        if(!SetWindowPos(w,anchor,0,0,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE))ok=false;
+        if(!SetWindowPos(w,anchor,0,0,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE)){
+            // An elevated window (e.g. Task Manager) immediately above Progman
+            // rejects SetWindowPos via UIPI. Walk upward to a valid anchor or
+            // fall back to HWND_TOP without tearing down desktop zones.
+            bool placed=false;
+            HWND probe=anchor;
+            for(int step=0;step<32&&probe&&probe!=HWND_TOP&&probe!=HWND_BOTTOM;++step){
+                probe=GetWindow(probe,GW_HWNDPREV);
+                if(!probe||(GetWindowLongPtrW(probe,GWL_EXSTYLE)&WS_EX_TOPMOST)){probe=HWND_TOP;break;}
+                if(probe==w)continue;
+                if(SetWindowPos(w,probe,0,0,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE)){placed=true;break;}
+            }
+            if(!placed)placed=SetWindowPos(w,HWND_TOP,0,0,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE)!=FALSE;
+            if(!placed)ok=false;
+        }
         anchor=w;
     }
     stacking=false;

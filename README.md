@@ -9,7 +9,7 @@
 
 **English** | [简体中文](README_zh.md)
 
-[**Download v1.2.2 for Windows 11 x64**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2/Aurora-Desktop-Windows-x64-v1.2.2.zip) · [Release notes](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.2) · [Windows guide (中文)](windows/README.md)
+[**Download v1.2.2.1 for Windows 11 x64**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2.1/Aurora-Desktop-Windows-x64-v1.2.2.1.zip) · [Release notes](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.2.1) · [Windows guide (中文)](windows/README.md)
 
 ![Aurora Desktop Light Overview](docs/screenshots/light-desktop.png)
 
@@ -66,7 +66,7 @@
 
 ## Windows 11 Edition
 
-[Download the portable v1.2.2 ZIP (7.91 MiB)](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2/Aurora-Desktop-Windows-x64-v1.2.2.zip). Quit any previous version, extract the entire archive to a permanent folder and run `Aurora.exe` to preview the desktop. Select **启用 Aurora 桌面** to enable it. Your pinned apps and custom delays carry over.
+[Download the portable v1.2.2.1 ZIP (7.89 MiB)](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2.1/Aurora-Desktop-Windows-x64-v1.2.2.1.zip). Quit any previous version, extract the entire archive to a permanent folder and run `Aurora.exe` to preview the desktop. Select **启用 Aurora 桌面** to enable it. Your pinned apps and custom delays carry over.
 
 <table>
   <tr>
@@ -101,12 +101,26 @@
   </tr>
 </table>
 
-### What's new in Windows v1.2.2
+### What's new in Windows v1.2.2 / v1.2.2.1
 
-- **Top bar** — Interact directly with supported tray apps and see the current input method and Chinese or English mode. Click the indicator to cycle keyboard layouts or right-click for language settings. Use the chevron for the native tray.
-- **Desktop groups** — Enable grouping in settings and organize items without moving files. Double-click empty desktop space to hide or restore icons and groups together.
-- **Desktop drawer** — Click the Dock grid to search desktop items by name, Pinyin or initials, even when icons are hidden.
-- **Icon and memory use** — Windows and Linux share a new app icon. Windows reuses the Dock bitmap, releases idle icon caches and fixes a disappearing unassigned group.
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/v1.2.2-fig1.png" alt="Windows 11 v1.2.2 Top Bar, Direct Tray, IME Indicator and Dock Preview" />
+      <br /><sub><b>v1.2.2 · Top Bar, Direct Tray &amp; Dock</b> · Direct tray app icons on the left, live IME status (<code>中拼</code>) on the right, Dock hover window preview &amp; 9-dot Desktop Drawer</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/v1.2.2-fig2.png" alt="Windows 11 v1.2.2 Desktop Groups" />
+      <br /><sub><b>v1.2.2 · Desktop Groups</b> · Organize desktop shortcuts into frosted-glass virtual groups without moving files; double-click empty space to hide or restore together</sub>
+    </td>
+  </tr>
+</table>
+
+- **Top bar & direct tray** — Interact directly with supported tray apps (click/double-click/right-click without popping up the Windows taskbar) and see the current input method and Chinese/English mode (`中拼`). Click the indicator to cycle keyboard layouts or right-click for language settings. Use `⌃` for the native tray.
+- **Desktop groups** — Enable grouping in settings and organize items into custom virtual zones without moving files. Double-click empty desktop space to hide or restore icons and groups together.
+- **Desktop drawer** — Click the Dock 9-dot grid to search desktop items by name, Pinyin or initials, even when icons are hidden.
+- **Icon and memory use** — Windows and Linux share the new Aurora app icon. Windows reuses the Dock bitmap, releases idle icon caches and fixes a disappearing unassigned group.
+- **v1.2.2.1 fixes** — Apps launched from Aurora now spawn under `explorer.exe` via Shell COM so minimized-to-tray apps (e.g. WeChat) never fold under `Aurora Desktop` in Task Manager; eliminated a `TaskbarCreated` self-broadcast loop and elevated-window Z-order conflict that caused desktop icons/zones to flicker; and added automatic Z-order recovery for the tray proxy.
 
 ### Dock and sign-in options
 
