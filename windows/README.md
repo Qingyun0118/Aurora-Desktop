@@ -1,4 +1,4 @@
-# Aurora Desktop · Windows x64
+# Aurora Desktop v1.1 · Windows x64
 
 轻量化 Windows 11 桌面主题与交互工具，复刻 Aurora Desktop 的半透明顶栏、悬浮 Dock、窗口预览/透视及深浅色主题联动，使用原生 C++ / Win32 / Direct2D / DirectComposition 与 DWM 缩略图实现，无 Electron 或浏览器内核依赖，并支持一键还原与异常退出保护。
 
@@ -24,7 +24,7 @@
 
 ## 快速上手
 
-1. 解压发布包 `Aurora-Desktop-Windows-x64.zip` 到任意本地目录（请保持 `Aurora.exe`、`AuroraHelper.exe` 与 `media/` 目录同级）。
+1. 升级时先从旧版菜单退出 Aurora。解压发布包 `Aurora-Desktop-Windows-x64-v1.1.zip` 到长期保留的本地目录（请保持 `Aurora.exe`、`AuroraHelper.exe` 与 `media/` 目录同级）。
 2. 双击运行 `Aurora.exe`：
    - 默认以**预览模式**启动（不隐藏 Windows 原生任务栏），自动打开中文外观设置窗口并展示顶栏与 Dock。
    - 在设置窗口右下角点击 **「启用 Aurora 桌面」** 即可接管底部任务栏并应用深浅色壁纸、锁屏与指针联动。
@@ -34,6 +34,26 @@
    - 再次双击 `Aurora.exe` 会直接唤出已运行实例的设置窗口。
 
 ---
+
+## Dock 操作
+
+- **从底边到透视**　启用桌面后，触碰主屏幕底边中部只唤出 Dock。移到正在运行的应用图标上才显示缩略图，再悬停某张缩略图进入 Peek。预览模式保留 Windows 任务栏，触发位置在任务栏上方。
+- **固定应用**　从桌面或资源管理器拖动一个 `.exe` 或指向应用的 `.lnk` 到触发位置。Dock 出现后，移到分隔线左侧，看准强调色插入线再松手。原文件留在原处，拖入不会启动应用。也可右键运行中的图标，或在「Dock」页点击「添加应用」。
+- **多个启动入口**　同一程序和参数再次拖入时移动原图标。参数不同的快捷方式分别保存，保留工作目录。带参数的图标按对应参数启动程序，无法区分归属的窗口共享该程序的预览。
+- **排列和取消固定**　拖动应用图标排序。临时运行的应用拖入固定区会自动固定。文件资源管理器与其他应用操作相同。将固定图标拖到 Dock 上沿约 80 个逻辑像素以外，出现「移除」后松手即可取消固定。运行中的窗口不会关闭。设置、回收站和开始菜单可在分隔线右侧排序。
+- **悬停速度**　在「Dock」页切换下列预设。可按 50 毫秒微调，淡入时间独立设置。升级保留已有延迟和固定应用。
+
+| 预设 | 图标到窗口预览 | 缩略图到 Peek |
+| --- | ---: | ---: |
+| 快速 | 150 ms | 250 ms |
+| 标准（默认） | 250 ms | 400 ms |
+| 舒缓 | 450 ms | 650 ms |
+
+## 开机自启动
+
+「外观」页的开关默认开启。首次成功启用桌面后，Aurora 才向当前用户的 Windows 登录启动项写入程序路径。只打开预览不会注册。下次登录自动启用桌面，不弹设置窗口。
+
+正常退出保留下次登录启动。关闭开关、返回预览或一键还原会移除启动项。返回预览和一键还原会保留开关偏好，重新启用桌面时按偏好生效。移动程序目录后，请在新位置重新启用桌面以更新路径。
 
 ## 快捷键与命令行
 
@@ -57,7 +77,7 @@
 
 ---
 
-## 实测性能（预览模式，3 轮 × 5 分钟）
+## v1.0 性能基线（预览模式，3 轮 × 5 分钟）
 
 使用 `windows/tests/Measure.ps1` 在 Windows 11 x64（20 逻辑线程，预热 60 秒、每秒采样 1 次、持续 300 秒）连续测试 3 轮，统计主进程与恢复守护进程合计开销：
 
@@ -72,11 +92,15 @@
 构建环境需要 Windows x64、CMake 3.18+、MinGW-w64（或 MSVC）及 Windows 内置 `csc.exe`；首次拉取/转换素材需 `curl.exe`、`tar.exe` 与 Node.js (`sharp`)。
 
 ```powershell
-# 完整构建、运行自测并生成发布包 build\release\Aurora-Desktop-Windows-x64.zip
+# 完整构建、运行自测并生成发布包 build\release\Aurora-Desktop-Windows-x64-v1.1.zip
 powershell -ExecutionPolicy Bypass -File windows\build.ps1
 
 # 使用已有 build\media 离线构建
 powershell -ExecutionPolicy Bypass -File windows\build.ps1 -Offline
+
+# 在独立解压目录执行，测试数据写入同级 checks 目录
+.\Aurora.exe --selftest
+.\Aurora.exe --test-preview
 
 # 运行性能基准测试（请在独立安装目录执行）
 powershell -ExecutionPolicy Bypass -File windows\tests\Measure.ps1 -Exe build\bench\Aurora.exe

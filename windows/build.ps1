@@ -4,7 +4,7 @@ $root=Split-Path -Parent $PSScriptRoot
 $build=Join-Path $root 'build'
 $bin=Join-Path $build 'win'
 $out=Join-Path $build 'release'
-$package=Join-Path $out 'Aurora-Desktop-Windows-x64'
+$package=Join-Path $out 'Aurora-Desktop-Windows-x64-v1.1'
 if($RefreshMedia -or -not (Test-Path -LiteralPath "$build\media\icons\calc.png")){
     if($Offline){ throw 'Missing offline assets. Run windows/media.ps1 first.' }
     & "$PSScriptRoot\media.ps1"

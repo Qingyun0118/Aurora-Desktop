@@ -9,6 +9,8 @@
 
 [English](README.md) | **简体中文**
 
+[**下载 Windows 11 x64 便携版 v1.1.0**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.1.0/Aurora-Desktop-Windows-x64-v1.1.zip) · [更新说明](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.1.0) · [Windows 使用指南](windows/README.md)
+
 ![Aurora Desktop 浅色桌面总览](docs/screenshots/light-desktop.png)
 
 ---
@@ -64,7 +66,7 @@
 
 ## Windows 11 轻量化原生版
 
-独立实现的 Windows 11 (x64) 轻量化移植版，完全使用原生 **C++ / Win32 / Direct2D / DirectComposition / DWM** 编写，无 Electron 或浏览器内核依赖，下载 [GitHub Releases](https://github.com/Qingyun0118/Aurora-Desktop/releases) 中的便携压缩包解压即可运行。
+[下载 v1.1.0 便携 ZIP（7.44 MiB）](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.1.0/Aurora-Desktop-Windows-x64-v1.1.zip)。升级前先退出旧版。将整个压缩包解压到长期保留的目录，运行 `Aurora.exe` 即可预览，确认后点击「启用 Aurora 桌面」。原有固定应用和自定义延迟会保留。
 
 <table>
   <tr>
@@ -87,15 +89,31 @@
       <br /><sub><b>状态栏与天气设置</b> · 浅/深色顶栏不透明度独立调节，基于 Open-Meteo 手动选城且不请求定位</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/win-dock.png" alt="Dock 悬停速度与精细调节" />
+      <br /><sub><b>Dock</b> · 选择快速、标准或舒缓，也可分别微调预览和透视延迟。</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/win-appearance.png" alt="外观与开机自启动选项" />
+      <br /><sub><b>外观</b> · 设置强调色、指针和登录时自动启用桌面的偏好。</sub>
+    </td>
+  </tr>
 </table>
 
-### Windows 11 特性与实测开销
+### Windows v1.1.0 新功能
 
-- **极致轻量原生架构**：主程序 `Aurora.exe` 仅约 345 KB，天气与锁屏由按需启动、用完即退的 `AuroraHelper.exe`（约 15 KB）处理；3 轮 × 5 分钟实测常驻私有工作集 **P95 约 26.5 MiB**，空闲平均 CPU **约 0.0023%**。
-- **半透明顶栏**：左侧 Windows 11 矢量 Logo、日期时间、Open-Meteo 天气（矢量绘制晴/多云/雨/雪/雾/雷雨图标，无缺字方块）、按需临时唤出原生系统托盘，以及 macOS 顺序彩色电量（`> 30%` 绿色、`16%–30%` 黄色、`≤ 15%` 红色，充电时绿色填充并叠加白色闪电）。
-- **悬浮自动隐藏 Dock**：采用 WhiteSur Alt 图标集，支持 DWM 实时窗口缩略图预览与不抢焦点的 Peek 透视、全屏游戏自动防误触；回收站按需检测空/满状态自动切换图标，右键支持「打开 / 清空回收站」。
-- **安全接管与一键还原**：默认预览模式启动，启用桌面后自动拉起异常退出恢复守护进程；随时按 `Ctrl + Alt + F12` 退出恢复任务栏，或双击 `Restore.cmd` / 运行 `Aurora.exe --restore` 一键还原。
-- **详细使用、快捷键与源码构建指南**：见 [windows/README.md](windows/README.md)。
+- **分步预览**　触碰主屏幕底边中部只唤出 Dock。悬停运行中的应用图标后显示窗口缩略图，移到缩略图上才进入 Peek 透视。预览模式下，触发位置在 Windows 任务栏上方。
+- **三档悬停速度**　快速、标准、舒缓的预览和透视延迟分别为 150/250、250/400、450/650 毫秒。默认使用标准档，两项延迟都能按 50 毫秒微调。
+- **从桌面拖入**　把一个 `.exe` 或指向应用的 `.lnk` 拖到屏幕底边，等 Dock 出现后对准插入线松开。相同程序和参数的入口会移动到新位置，启动参数不同的快捷方式可分别保留。
+- **拖动排序**　文件资源管理器和其他应用都能拖动排序。将运行中的应用拖入固定区会自动固定。向上拖到出现「移除」后松手即可取消固定。分隔线右侧的系统工具可单独排序。
+- **开机自启动**　「外观」里的开关默认开启，首次成功启用桌面后才注册。正常退出会保留下次登录自启动。关闭开关、返回预览或一键还原可停止自启动。
+
+### Windows 运行与恢复
+
+Aurora 使用原生 C++17、Win32、Direct2D、DirectComposition 和 DWM。半透明顶栏提供时钟、天气、电量和系统托盘入口。天气与锁屏由辅助程序按需处理。
+
+按 `Ctrl + Alt + F11` 打开设置，按 `Ctrl + Alt + F12` 退出并恢复任务栏。需要还原壁纸与锁屏时，运行 `Restore.cmd`。详见 [Windows 使用、恢复与构建指南](windows/README.md)。
 
 ---
 

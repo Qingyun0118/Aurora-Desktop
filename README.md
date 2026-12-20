@@ -9,6 +9,8 @@
 
 **English** | [简体中文](README_zh.md)
 
+[**Download v1.1.0 for Windows 11 x64**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.1.0/Aurora-Desktop-Windows-x64-v1.1.zip) · [Release notes](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.1.0) · [Windows guide (中文)](windows/README.md)
+
 ![Aurora Desktop Light Overview](docs/screenshots/light-desktop.png)
 
 ---
@@ -64,7 +66,7 @@
 
 ## Windows 11 Edition
 
-A standalone, ultra-lightweight native Windows 11 (x64) port written in **C++ / Win32 / Direct2D / DirectComposition / DWM** with zero Electron or bundled browser runtime — download the portable zip from [GitHub Releases](https://github.com/Qingyun0118/Aurora-Desktop/releases) and run immediately.
+[Download the portable v1.1.0 ZIP (7.44 MiB)](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.1.0/Aurora-Desktop-Windows-x64-v1.1.zip). Quit any previous version, extract the entire archive to a permanent folder and run `Aurora.exe` to preview the desktop. Select **启用 Aurora 桌面** to enable it. Your pinned apps and custom delays carry over.
 
 <table>
   <tr>
@@ -87,15 +89,31 @@ A standalone, ultra-lightweight native Windows 11 (x64) port written in **C++ / 
       <br /><sub><b>Top Bar &amp; Weather Settings</b> · Independent light/dark opacity &amp; privacy-first Open-Meteo city weather</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/win-dock.png" alt="Dock hover presets and timing controls" />
+      <br /><sub><b>Dock</b> · Choose a preset or adjust the thumbnail and Peek delays separately.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/win-appearance.png" alt="Appearance and launch at sign-in settings" />
+      <br /><sub><b>Appearance</b> · Pick an accent color, choose a cursor and control launch at sign-in.</sub>
+    </td>
+  </tr>
 </table>
 
-### Windows 11 Highlights & Footprint
+### What's new in Windows v1.1.0
 
-- **Native & Ultra-Lightweight**: Built with C++17, Win32, Direct2D, DirectComposition, and DWM live thumbnails (~345 KB `Aurora.exe` + ~15 KB on-demand `AuroraHelper.exe`; **~26.5 MiB** P95 private working set and **~0.0023%** idle CPU across 3 × 5-minute benchmarks).
-- **Translucent Top Bar**: Windows 11 vector logo, clock, Open-Meteo weather with crisp vector icons (sun/cloud/rain/snow/fog/thunder), on-demand native system tray access, and macOS-style color-coded battery (`>30%` green, `16%–30%` yellow, `≤15%` red + white charging bolt).
-- **Auto-Hide Floating Dock**: WhiteSur Alt icons, grouped DWM live thumbnails, non-focus-stealing Peek Mode, fullscreen game suppression, and dynamic full/empty Recycle Bin with right-click *Empty Recycle Bin*.
-- **Safe Takeover & Guaranteed Recovery**: Starts in preview mode first; enabling desktop takeover spawns a recovery guardian process that automatically restores the Windows taskbar and cursors if exited abnormally. Press `Ctrl + Alt + F12` to exit or run `Restore.cmd` / `Aurora.exe --restore` for full one-click restore.
-- **Full Windows Guide & Build Instructions**: See [windows/README.md](windows/README.md).
+- **Fewer accidental previews.** Touch the bottom center of the primary screen to reveal the Dock. Hover over a running app to see thumbnails, then hover over a thumbnail to enter Peek. In preview mode, the trigger sits just above the Windows taskbar.
+- **Three hover speeds.** Fast, Standard (default) and Relaxed set the thumbnail and Peek delays to 150/250, 250/400 and 450/650 ms respectively. Adjust either delay in 50 ms steps.
+- **Drag from the desktop.** Drag an `.exe` or an application shortcut (`.lnk`) to the bottom edge, then release it at the insertion line. Dropping the same launcher moves it. Shortcuts with different launch arguments stay separate.
+- **Reorder by dragging.** Move any app, including File Explorer. Drag a running app into the pinned section to keep it there, or drag a pin upward until **移除** appears to unpin it. Reorder system tools on their side of the divider.
+- **Launch at sign-in.** The switch in Appearance is on by default. Aurora registers only after you first enable the desktop successfully. Quitting keeps sign-in enabled. Turn the switch off, return to preview or run a full restore to stop automatic launch.
+
+### Windows runtime and recovery
+
+Aurora uses native C++17, Win32, Direct2D, DirectComposition and DWM. The translucent top bar provides a clock, weather, battery status and access to the system tray. A helper runs on demand for weather and lock screen updates.
+
+Press `Ctrl + Alt + F11` for settings or `Ctrl + Alt + F12` to quit and restore the taskbar. Run `Restore.cmd` to restore the wallpaper and lock screen as well. See the [Windows guide and build instructions (中文)](windows/README.md).
 
 ---
 

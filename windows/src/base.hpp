@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <windowsx.h>
+#include <ole2.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -133,11 +134,45 @@ bool paths(bool test){
     settings.init(L"settings");before.init(L"original");session.init(L"session");cache.init(L"weather");
     return true;
 }
+wstring explorerPath(){
+    wchar_t path[MAX_PATH]{}; GetWindowsDirectoryW(path,MAX_PATH);return wstring(path)+L"\\explorer.exe";
+}
+struct Launcher {
+    wstring path,args,work,name;
+    bool same(const Launcher& other)const{
+        return lower(path)==lower(other.path)&&args==other.args;
+    }
+};
+constexpr int maxPins=64;
+constexpr int presets[][2]={{150,250},{250,400},{450,650}};
+enum Tool {Preferences,Trash,Start};
 struct Options {
     bool dark=false,previews=true,peek=true,logo=true,cursor=false,lock=true;
     int lightAlpha=20,darkAlpha=30,accent=0,delay=250,peekDelay=400,peekOpacity=15,animation=150;
     wstring walls[2];
-    vector<wstring> pins;
+    vector<Launcher> pins;
+    vector<int> tools={Preferences,Trash,Start};
+    bool autostart=true,enabled=false;
+    int preset()const{
+        for(int i=0;i<3;i++)if(delay==presets[i][0]&&peekDelay==presets[i][1])return i;
+        return -1;
+    }
+    void setPreset(int i){delay=presets[i][0];peekDelay=presets[i][1];}
+    int indexOf(const Launcher& app)const{
+        for(int i=0;i<int(pins.size());i++)if(app.same(pins[i]))return i;
+        return -1;
+    }
+    // 'at' is a gap in the original list, before removing a duplicate.
+    bool pin(Launcher app,int at){
+        if(app.path.empty())return false;
+        int old=indexOf(app);
+        if(old>=0){
+            app=pins[old];pins.erase(pins.begin()+old);
+            if(old<at)--at;
+        }else if(int(pins.size())>=maxPins)return false;
+        pins.insert(pins.begin()+clamp(at,0,int(pins.size())),move(app));
+        return true;
+    }
     void load(){
         dark=settings.number(L"dark",0)!=0;
         logo=settings.number(L"logo",1)!=0;
@@ -154,11 +189,38 @@ struct Options {
         peekOpacity=clamp(settings.number(L"peekOpacity",15),0,100);
         walls[0]=settings.get(L"lightWall",media+L"\\wallpapers\\chihiro043.jpg");
         walls[1]=settings.get(L"darkWall",media+L"\\wallpapers\\majo011.jpg");
-        pins.clear();
-        for(int i=0;i<clamp(settings.number(L"pins",0),0,32);i++){
-            auto pin=settings.get(L"pin"+to_wstring(i));
-            if(!pin.empty()&&exists(pin))pins.push_back(pin);
+        autostart=settings.number(L"autostart",1)!=0;
+        enabled=settings.number(L"desktopEnabled",0)!=0;
+        tools.clear();
+        for(int i=0;i<3;i++){
+            int id=settings.number(L"tool"+to_wstring(i),i);
+            if(id>=0&&id<3&&std::find(tools.begin(),tools.end(),id)==tools.end())tools.push_back(id);
         }
+        if(tools.size()!=3)tools={Preferences,Trash,Start};
+        pins.clear();
+        // v1.0 supplied Explorer outside the list. Migrate once, even for an empty list.
+        if(!settings.number(L"pinFormat",0))pins.push_back({explorerPath(),L"",L"",L"文件"});
+        for(int i=0;i<clamp(settings.number(L"pins",0),0,maxPins);i++){
+            auto key=L"pin"+to_wstring(i);
+            Launcher app{settings.get(key),settings.get(key+L"Args"),settings.get(key+L"Work"),settings.get(key+L"Name")};
+            if(!app.args.empty()&&app.args[0]==L':')app.args.erase(0,1);
+            if(!app.path.empty()&&indexOf(app)<0)pins.push_back(move(app));
+        }
+    }
+    void saveLayout(){
+        for(int i=0;i<3;i++)settings.set(L"tool"+to_wstring(i),tools[i]);
+        int oldCount=clamp(settings.number(L"pins",0),0,maxPins);
+        for(int i=0;i<max(oldCount,int(pins.size()));i++){
+            auto key=L"pin"+to_wstring(i);
+            Launcher app=i<int(pins.size())?pins[i]:Launcher{};
+            settings.set(key,app.path);
+            // Protect matching outer quotes from GetPrivateProfileString.
+            settings.set(key+L"Args",L":"+app.args);
+            settings.set(key+L"Work",app.work);
+            settings.set(key+L"Name",app.name);
+        }
+        settings.set(L"pins",int(pins.size()));
+        settings.set(L"pinFormat",2);
     }
     void save(){
         settings.set(L"dark",dark);settings.set(L"logo",logo);
@@ -169,8 +231,9 @@ struct Options {
         settings.set(L"animation",animation);settings.set(L"peekDelay",peekDelay);
         settings.set(L"peekOpacity",peekOpacity);
         settings.set(L"lightWall",walls[0]);settings.set(L"darkWall",walls[1]);
-        settings.set(L"pins",int(pins.size()));
-        for(size_t i=0;i<pins.size();i++)settings.set(L"pin"+to_wstring(i),pins[i]);
+        settings.set(L"autostart",autostart);
+        settings.set(L"desktopEnabled",enabled);
+        if(!settings.number(L"pinFormat",0))saveLayout();
     }
 } opt;
 constexpr unsigned accents[]={0x0860f2,0x9a57a3,0xe55e9c,0xed5f5d,0xe9873a,0xf3ba4b,0x79b757,0x8c8c8c};

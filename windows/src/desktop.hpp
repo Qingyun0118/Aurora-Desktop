@@ -14,6 +14,18 @@ bool active=false,locked=false,revealed=false,inMenu=false,blocked=false,stoppin
 bool measuring=false,trashFull=false;
 int dockHot=-1,thumbHot=-1,groupStart=0,thumbGroup=-1;
 int barHot=-1;
+constexpr UINT_PTR dragTimer=10,dropLeaveTimer=11,gapTimer=12;
+struct DockGesture {
+    int down=-1,source=-1,gap=-1;
+    bool external=false,dragging=false,tool=false,remove=false;
+    POINT origin{};
+    bool busy()const{return down!=-1||external;}
+} gesture;
+vector<float> offsets;
+bool appearing=false;
+void cancelGesture();
+void hoverDock(POINT p);
+void configureEdge();
 vector<Group> apps;
 float slot=56;
 int visibleApps=0;
@@ -191,7 +203,7 @@ void drawBar(Canvas& c){
     c.round({0,0,w,h},0,opt.dark?0x090b11:0x162033,max(.004f,(opt.dark?opt.darkAlpha:opt.lightAlpha)*.01f));
     if(barHot>=0){
         Box rects[]={{4,2,38,h-4},{w/2-115,2,216,h-4},{w/2+107,2,110,h-4},{trayLeft,2,34,h-4},{statusLeft,2,w-32.f-statusLeft,h-4},{w-30,2,28,h-4}};
-        c.round(rects[barHot],7,0xffffff,.18f);
+        c.round(rects[barHot],7,accent(),.42f);
     }
     if(opt.logo)drawWindowsLogo(c,23.f,h/2.f);
     auto clock=nowText();
@@ -233,7 +245,7 @@ void layoutDock(){
     slot=clamp((width-42)/(apps.size()+3),40.f,56.f);
     visibleApps=min(int(apps.size()),max(1,int((width-42)/slot)-3));
     groupStart=clamp(groupStart,0,max(0,int(apps.size())-visibleApps));
-    int total=px((visibleApps+3)*slot+28),height=px(70);
+    int total=px((max(1,visibleApps)+3)*slot+28),height=px(70);
     int left=screen.left+(deskW()-total)/2;
     int bottom=screen.bottom-px(8);
     if(!active){
@@ -244,37 +256,57 @@ void layoutDock(){
     dockRect={left,bottom-height,left+total,bottom};
 }
 Box tile(int i){
-    return {9+i*slot+(i>=visibleApps?10.f:0.f),2,slot,66};
+    return {9+i*slot+(visibleApps?0.f:slot)+(i>=visibleApps?10.f:0.f),2,slot,66};
 }
-int dockHit(int x){
-    for(int i=0;i<visibleApps+3;i++)if(tile(i).contains(x/dpi,33))return i;
+int dockHit(int x,int y){
+    for(int i=0;i<visibleApps+3;i++)if(tile(i).contains(x/dpi,y/dpi))return i;
     return -1;
+}
+int toolAt(int i){return opt.tools[i-visibleApps];}
+float gapPosition(){
+    if(!visibleApps&&!gesture.tool)return 9+slot/2;
+    return gesture.tool?tile(visibleApps).x+gesture.gap*slot:9+(gesture.gap-groupStart)*slot;
 }
 void drawDock(Canvas& c){
     const float w=c.width/c.scale;
     c.round({0,0,w,70},21,opt.dark?0x20242e:0xf5f7ff,opt.dark?.88f:.82f);
     c.round({.6f,.6f,w-1.2f,68.8f},20,0xffffff,opt.dark?.29f:.62f,1);
     c.round({tile(visibleApps).x-6,13,1,44},.5f,contrast(),.23f);
+    if(!visibleApps)c.text(L"+",{9,2,slot,66},24,sub(),400,1);
     HWND current=GetForegroundWindow();
     for(int i=0;i<visibleApps+3;i++){
         Box r=tile(i);
         bool hot=i==dockHot;
+        if(i<int(offsets.size()))r.x+=offsets[i];
+        bool source=gesture.dragging&&gesture.tool==(i>=visibleApps)&&
+                    gesture.source==(gesture.tool?i-visibleApps:groupStart+i);
+        if(hot||source){
+            for(int ring=0;ring<5;ring++){
+                float inset=float(ring);
+                c.round({r.x+inset,4+inset,slot-inset*2,56-inset*2},13-inset,accent(),.055f);
+            }
+        }
         float size=min(44.f,slot-4);
         Box icon{r.x+(slot-size)/2,(66-size)/2-(hot?2:0),size,size};
         if(i<visibleApps){
             auto& item=apps[groupStart+i];
             bool focus=std::find(item.windows.begin(),item.windows.end(),current)!=item.windows.end();
-            if(focus||hot)c.round({r.x,5,slot,56},13,contrast(),.085f);
+            if(focus)c.round({r.x,5,slot,56},13,accent(),.21f);
             c.icon(themedIcon(item.path),item.path,icon);
             int dots=min(3,int(item.windows.size()));
             for(int j=0;j<dots;j++)c.round({r.x+slot/2+(j-(dots-1)*.5f)*7-2,59,4,4},2,focus?accent():sub(),.95f);
         }else{
-            if(hot)c.round({r.x,5,slot,56},13,contrast(),.085f);
+            int tool=toolAt(i);
             const wchar_t* names[]={L"preferences-system",trashFull?L"user-trash-full":L"user-trash",L"view-app-grid"};
             int glyphs[]={0xe713,0xe74d,0xe80a};
-            c.icon(names[i-visibleApps],L"",icon,glyphs[i-visibleApps]);
+            c.icon(names[tool],L"",icon,glyphs[tool]);
+        }
+        if(source){
+            c.round({r.x+1,4,slot-2,60},12,bg(),gesture.remove?.95f:.45f);
+            if(gesture.remove)c.text(L"移除",{r.x,6,slot,54},13,fg(),600,1);
         }
     }
+    if(gesture.gap>=0)c.round({gapPosition()-1.5f,10,3,50},1.5f,accent());
     if(groupStart)c.glyph(0xe76b,{0,20,10,28},10,fg());
     if(groupStart+visibleApps<int(apps.size()))c.glyph(0xe76c,{w-11,20,10,28},10,fg());
 }
@@ -301,17 +333,19 @@ void showDock(){
     if(blocked||locked||revealed)return;
     KillTimer(host,hideTimer);
     if(IsWindowVisible(dock)){
-        if(hiding){hiding=false;KillTimer(host,animateTimer);placeDock(dockRect.top);}
+        if(hiding){hiding=false;appearing=false;KillTimer(host,animateTimer);placeDock(dockRect.top);}
         return;
     }
     apps=groups();trashFull=recycleBinFull();layoutDock();
-    hiding=false;dockHot=-1;
+    hiding=false;appearing=true;dockHot=-1;configureEdge();
     dockY=dockRect.top+px(42);
     paintDock();placeDock(dockY);
     animStart=GetTickCount64();SetTimer(host,animateTimer,15,nullptr);
 }
 void hideDock(bool immediate){
-    if(!immediate&&(hiding||!IsWindowVisible(dock)))return;
+    if(!immediate&&(gesture.busy()||hiding||!IsWindowVisible(dock)))return;
+    if(immediate)cancelGesture();
+    appearing=false;
     closeThumbs();
     if(!immediate){
         hiding=true;animStart=GetTickCount64();SetTimer(host,animateTimer,15,nullptr);return;
@@ -325,12 +359,14 @@ void animateDock(){
     if(t>=1){
         KillTimer(host,animateTimer);
         if(hiding){hideDock(true);return;}
+        appearing=false;placeDock(dockRect.top);
+        POINT pt{};GetCursorPos(&pt);hoverDock(pt);return;
     }
     float a=hiding?t*t:(1-t)*(1-t);
     placeDock(dockRect.top+px((hiding?80.f:42.f)*a));
 }
 void checkLeave(){
-    if(!inMenu)SetTimer(host,hideTimer,200,nullptr);
+    if(!inMenu&&!gesture.busy())SetTimer(host,hideTimer,200,nullptr);
 }
 struct Preview {
     HWND source=nullptr;
@@ -374,6 +410,7 @@ void paintPreview(HDC dc){
     for(int i=0;i<int(windows.size());i++){
         auto& p=windows[i];float x=p.box.left/dpi,y=p.box.top/dpi,w=thumbW/dpi,h=thumbH/dpi;
         c.round({x+3,y+3,w-6,h-6},10,thumbHot==i?accent():contrast(),thumbHot==i?.18f:.045f);
+        if(thumbHot==i)c.round({x+3,y+3,w-6,h-6},10,accent(),.95f,1.5f);
         if(!p.thumb)c.icon(L"",processPath(p.source),{x+w/2-18,y+h/2-30,36,36});
         c.text(caption(p.source),{x+10,y+h-29,w-20,24},12,fg());
     }
@@ -381,7 +418,7 @@ void paintPreview(HDC dc){
 }
 void showThumbs(){
     KillTimer(host,previewTimer);
-    if(!opt.previews||dockHot<0||dockHot>=visibleApps||!IsWindowVisible(dock)||blocked)return;
+    if(gesture.busy()||!opt.previews||dockHot<0||dockHot>=visibleApps||!IsWindowVisible(dock)||blocked)return;
     auto& item=apps[groupStart+dockHot];
     if(item.windows.empty())return;
     closeThumbs();
@@ -413,7 +450,7 @@ void animatePreview(){
 }
 void startPeek(){
     KillTimer(host,peekTimer);
-    if(!opt.peek||thumbHot<0||thumbHot>=int(windows.size())||blocked)return;
+    if(gesture.busy()||!opt.previews||!opt.peek||thumbHot<0||thumbHot>=int(windows.size())||blocked)return;
     auto& window=windows[thumbHot];
     if(!window.thumb||!IsWindow(window.source))return;
     RECT r=bounds(window.source);

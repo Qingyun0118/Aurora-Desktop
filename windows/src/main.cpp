@@ -1,9 +1,13 @@
 #include "settings.hpp"
+#include "startup.hpp"
+#include "dock_input.hpp"
 
 constexpr int showSettingsId=1,quitId=2;
 UINT taskbarCreated=0;
 HWINEVENTHOOK foregroundHook,visibilityHook;
-bool appbarBusy=false,probing=false;
+bool appbarBusy=false,probing=false,sandboxPreview=false;
+constexpr UINT_PTR startupTimer=13;
+int startupRetries=0;
 RECT originalWork{};
 int originalFlags=0,probeStep=0,failedChecks=0,stableShows=0,traySamples=0;
 void probeShell();
@@ -11,7 +15,7 @@ ULONGLONG trayDeadline=0;
 void configureEdge(){
     int bottom=active?int(screen.bottom):int(dockRect.bottom)+px(8);
     int width=min(deskW(),max(px(480),int(dockRect.right-dockRect.left)));
-    RECT rect{screen.left+(deskW()-width)/2,bottom-max(2,px(2)),screen.left+(deskW()+width)/2,bottom};
+    RECT rect{screen.left+(deskW()-width)/2,bottom-max(2,px(gesture.external?8:2)),screen.left+(deskW()+width)/2,bottom};
     if(!blocked&&!revealed&&!locked)moveTo(edge,rect);
 }
 void refreshLayout(){
@@ -112,6 +116,7 @@ void shutdown(bool restore){
     stopping=true;
     hideDock(true);
     bool ok=leave();
+    if(restore&&!testing)ok=setDesktopIntent(false)&&ok;
     if(background.process&&background.poll(true))ok=false;
     if(restore)ok=restoreDesktop()&&ok;
     if(!ok&&!testing)MessageBoxW(nullptr,L"部分还原操作未能确认，请查看备份目录中的 aurora.log。原始备份仍然保留。",L"Aurora",MB_ICONWARNING);
@@ -119,7 +124,8 @@ void shutdown(bool restore){
 }
 void runAction(int id){
     notice.clear();
-    if(id>=nextPage&&id<nextPage+6){page=id-nextPage;}
+    if(id>=presetChoice&&id<presetChoice+3)opt.setPreset(id-presetChoice);
+    else if(id>=nextPage&&id<nextPage+6){page=id-nextPage;}
     else if(id==toggleMode||id==selectMode||id==selectMode+1){
         opt.dark=id==toggleMode?!opt.dark:bool(id-selectMode);applyMode();
     }else if(id>=selectAccent&&id<selectAccent+8){
@@ -140,11 +146,22 @@ void runAction(int id){
         case applyDesktop:
             if(!active&&enter()){
                 applyMode();
+                if(!setDesktopIntent(true))notice=L"桌面已启用，开机自启动设置保存失败";
                 if(opt.cursor&&!applyCursor(false))notice=L"指针加载失败，已保留系统指针";
             }else notice=L"接管失败，系统任务栏已保留";
             break;
-        case leaveDesktop:if(!leave())notice=L"请检查任务栏并使用紧急恢复";break;
-        case closeSettings:ShowWindow(center,SW_HIDE);thumbnails.clear();return;
+        case leaveDesktop:
+            if(!setDesktopIntent(false))notice=L"未能取消开机自启动";
+            if(!leave())notice=L"请检查任务栏并使用紧急恢复";
+            break;
+        case toggleStartup:
+            opt.autostart=!opt.autostart;
+            if(!syncStartup()){
+                opt.autostart=!opt.autostart;
+                notice=L"开机自启动更新失败，请检查权限或程序路径";
+            }
+            break;
+        case closeSettings:if(sandboxPreview){shutdown(false);return;}ShowWindow(center,SW_HIDE);thumbnails.clear();return;
         case minimizeSettings:ShowWindow(center,SW_MINIMIZE);return;
         case zoomSettings:maximized=!maximized;ShowWindow(center,SW_HIDE);showCenter(page);return;
         case toggleLogo:opt.logo=!opt.logo;break;
@@ -166,9 +183,11 @@ void runAction(int id){
         }
         case pinFile:{
             auto file=chooseFile(true);
-            auto key=lower(file);
-            bool dup=std::any_of(opt.pins.begin(),opt.pins.end(),[&](const wstring& v){return lower(v)==key;});
-            if(!file.empty()&&opt.pins.size()<32&&!dup)opt.pins.push_back(file);
+            Launcher launcher;
+            if(!file.empty()){
+                if(!launcherFromFile(file,launcher))notice=L"请选择应用程序或应用快捷方式";
+                else if(opt.indexOf(launcher)<0)tryPin(launcher,int(opt.pins.size()));
+            }
             hideDock(true);
             break;
         }
@@ -200,8 +219,9 @@ void mainMenu(HWND owner){
 void clickDock(int idx,bool right){
     if(idx<0||idx>=visibleApps+3)return;
     if(idx>=visibleApps){
+        int tool=toolAt(idx);
         if(right){
-            if(idx==visibleApps+1){
+            if(tool==Trash){
                 trashFull=recycleBinFull();
                 HMENU m=CreatePopupMenu();
                 AppendMenuW(m,MF_STRING,1,L"打开回收站");
@@ -223,30 +243,33 @@ void clickDock(int idx,bool right){
             }
             mainMenu(dock);return;
         }
-        if(idx==visibleApps)showCenter();
-        if(idx==visibleApps+1)openItem(L"shell:RecycleBinFolder");
-        if(idx==visibleApps+2)systemKeys(0);
+        if(tool==Preferences)showCenter();
+        if(tool==Trash)openItem(L"shell:RecycleBinFolder");
+        if(tool==Start)systemKeys(0);
         return;
     }
     Group item=apps[groupStart+idx];
     if(right){
         HMENU m=CreatePopupMenu();
-        bool canPin=!item.path.empty()&&leaf(lower(item.path))!=L"explorer.exe"&&leaf(lower(item.path))!=L"applicationframehost.exe";
+        bool canPin=item.pinnable();
         if(canPin)AppendMenuW(m,MF_STRING,1,item.fixed?L"从 Dock 取消固定":L"固定到 Dock");
-        if(!item.path.empty())AppendMenuW(m,MF_STRING,2,L"打开");
+        if(!item.path.empty())AppendMenuW(m,MF_STRING,2,(L"打开  "+item.name).c_str());
         for(size_t i=0;i<item.windows.size();i++)AppendMenuW(m,MF_STRING,10+i,caption(item.windows[i]).c_str());
         POINT p;GetCursorPos(&p);inMenu=true;
         SetForegroundWindow(dock);
         int result=TrackPopupMenuEx(m,TPM_RETURNCMD|TPM_RIGHTBUTTON|TPM_NONOTIFY,p.x,p.y,dock,nullptr);
         inMenu=false;DestroyMenu(m);
         if(result==1&&canPin){
-            if(item.fixed)opt.pins.erase(std::remove_if(opt.pins.begin(),opt.pins.end(),[&](const wstring& v){return lower(item.path)==lower(v);}),opt.pins.end());
-            else if(opt.pins.size()<32)opt.pins.push_back(item.path);
-            opt.save();hideDock(true);
-        }else if(result==2)openItem(item.path);
+            if(item.fixed)unpin(item.launcher());
+            else tryPin(item.launcher(),int(opt.pins.size()));
+            hideDock(true);
+        }else if(result==2)item.launch();
         else if(result>=10&&result-10<int(item.windows.size()))activateWindow(item.windows[result-10]);
         checkLeave();
-    }else if(item.windows.empty()){if(!item.path.empty())openItem(item.path);}
+    }else if(item.windows.empty()||!item.args.empty()||
+             (item.fixed&&std::any_of(opt.pins.begin(),opt.pins.end(),[&](const Launcher& pin){
+                 return !pin.args.empty()&&lower(pin.path)==lower(item.path);
+             })))item.launch();
     else if(item.windows.size()>1&&opt.previews){dockHot=idx;showThumbs();}
     else {
         HWND w=item.windows[0];
@@ -265,6 +288,15 @@ void CALLBACK onSystemEvent(HWINEVENTHOOK,DWORD event,HWND w,LONG id,LONG,DWORD,
 }
 void tick(UINT_PTR id){
     switch(id){
+        case startupTimer:
+            if(!active&&startupRequested()&&!IsWindowVisible(center)){
+                // Explorer can still be starting when Windows processes the Run entry.
+                if((!IsWindowVisible(tray())||locked||blocked)&&++startupRetries<60)break;
+                runAction(applyDesktop);
+                if(!active)appendLog(L"Login activation unavailable. "+notice);
+            }
+            KillTimer(host,startupTimer);
+            break;
         case clockTimer:
             if(!locked){
                 auto old=status;status.update();
@@ -285,11 +317,14 @@ void tick(UINT_PTR id){
         case hideTimer:{
             KillTimer(host,hideTimer);
             POINT p{};GetCursorPos(&p);
-            if(!inMenu&&!inside(dock,p)&&!inside(popup,p)&&!inside(edge,p))hideDock();
+            if(!inMenu&&!gesture.busy()&&!inside(dock,p)&&!inside(popup,p)&&!inside(edge,p))hideDock();
             break;
         }
-        case previewTimer:showThumbs();break;
-        case peekTimer:startPeek();break;
+        case previewTimer:previewIfHovered();break;
+        case peekTimer:peekIfHovered();break;
+        case dragTimer:dragTick();break;
+        case gapTimer:animateGap();break;
+        case dropLeaveTimer:KillTimer(host,dropLeaveTimer);endExternal();break;
         case taskTimer:monitorTray();break;
         case testTimer:if(probing)probeShell();else shutdown(false);break;
     }
@@ -346,25 +381,31 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
         }
     }
     if(w==edge&&edge&&message==WM_MOUSEMOVE){
-        track(w);showDock();return 0;
+        track(w);showDock();
+        if(!gesture.busy()&&(dockHot>=0||IsWindowVisible(popup))){
+            dockHot=-1;closeThumbs();paintDock();
+        }
+        return 0;
     }
     if(w==dock&&dock){
+        POINT p{x,y};ClientToScreen(dock,&p);
         if(message==WM_MOUSEMOVE){
             track(w);KillTimer(host,hideTimer);
             if(hiding)showDock();
-            int i=dockHit(x);
-            if(i!=dockHot){
-                dockHot=i;closeThumbs();paintDock();
-                if(i>=0&&i<visibleApps&&opt.previews)SetTimer(host,previewTimer,max(1,opt.delay),nullptr);
-            }
+            if(gesture.down>=0)moveDockPress(p);else hoverDock(p);
             return 0;
         }
-        if(message==WM_MOUSEWHEEL){
+        if(message==WM_LBUTTONDOWN){pressDock(p);return 0;}
+        if(message==WM_LBUTTONUP){releaseDock(p);return 0;}
+        if((message==WM_CAPTURECHANGED||message==WM_CANCELMODE)&&gesture.down>=0){
+            cancelGesture();reloadDock();return 0;
+        }
+        if(message==WM_MOUSEWHEEL&&!gesture.busy()){
             groupStart+=GET_WHEEL_DELTA_WPARAM(wp)>0?-1:1;
             closeThumbs();layoutDock();dockHot=-1;paintDock();return 0;
         }
-        if(message==WM_LBUTTONUP||message==WM_RBUTTONUP){
-            clickDock(dockHit(x),message==WM_RBUTTONUP);return 0;
+        if(message==WM_RBUTTONUP&&!gesture.busy()){
+            clickDock(dockPoint(p),true);return 0;
         }
     }
     if(w==popup&&popup){
@@ -384,10 +425,15 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
         }
     }
     if((w==popup||w==dock||w==edge)&&message==WM_MOUSELEAVE){
+        if(w==dock){
+            KillTimer(host,previewTimer);
+            if(!IsWindowVisible(popup)&&dockHot>=0){dockHot=-1;if(IsWindowVisible(dock))paintDock();}
+        }
         if(w==popup){endPeek();thumbHot=-1;InvalidateRect(w,nullptr,FALSE);}
         checkLeave();return 0;
     }
     if(w==center&&center){
+        static int pressed=-1;
         switch(message){
             case WM_CLOSE:runAction(closeSettings);return 0;
             case WM_ACTIVATE:centerActive=LOWORD(wp)!=WA_INACTIVE;paintCenter();break;
@@ -408,17 +454,20 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
             case WM_MOUSELEAVE:
             case WM_NCMOUSELEAVE:if(hot!=-1){hot=-1;paintCenter();}return 0;
             case WM_LBUTTONDOWN:
-                if(hitCenter(x,y)<0&&y<40*centerScale)SendMessageW(w,WM_NCLBUTTONDOWN,HTCAPTION,0);
+                pressed=hitCenter(x,y);
+                if(pressed<0&&y<40*centerScale)SendMessageW(w,WM_NCLBUTTONDOWN,HTCAPTION,0);
                 return 0;
             case WM_LBUTTONUP:{
-                int id=hitCenter(x,y);if(id>0)runAction(id);return 0;
+                int id=hitCenter(x,y),down=pressed;pressed=-1;
+                if(id>0&&id==down)runAction(id);
+                return 0;
             }
             case WM_NCHITTEST:{
                 POINT p{x,y};ScreenToClient(w,&p);
                 if(hitCenter(p.x,p.y)==zoomSettings)return HTMAXBUTTON;
                 return HTCLIENT;
             }
-            case WM_NCLBUTTONDOWN:if(wp==HTMAXBUTTON){runAction(zoomSettings);return 0;}break;
+            case WM_NCLBUTTONDOWN:if(wp==HTMAXBUTTON){pressed=-1;runAction(zoomSettings);return 0;}break;
             case WM_DPICHANGED:if(!IsIconic(w)&&IsWindowVisible(w))paintCenter();return 0;
         }
     }
@@ -450,14 +499,16 @@ bool startWindows(){
     popup=surface(L"Aurora Previews",non);roundedWindow(popup);
     dim=surface(L"Aurora Background",non|WS_EX_LAYERED|WS_EX_TRANSPARENT);
     peek=surface(L"Aurora Peek",non|WS_EX_TRANSPARENT);roundedWindow(peek);
-    center=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,L"AuroraDesktop.Visual.1",L"Aurora · 外观设置",
+    center=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,L"AuroraDesktop.Visual.1",sandboxPreview?L"Aurora v1.1 · 测试预览":L"Aurora · 外观设置",
         WS_POPUP|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_SYSMENU,0,0,cw,ch,nullptr,nullptr,wc.hInstance,nullptr);
     if(!host||!bar||!edge||!dock||!popup||!dim||!peek||!center)return false;
     taskbarCreated=RegisterWindowMessageW(L"TaskbarCreated");
     status.update();
+    if(!measuring&&!probing)registerDrops();
     return true;
 }
 void stopWindows(){
+    revokeDrops();
     if(foregroundHook)UnhookWinEvent(foregroundHook);
     if(visibilityHook)UnhookWinEvent(visibilityHook);
     WTSUnRegisterSessionNotification(host);
@@ -506,6 +557,7 @@ void probeShell(){
             shutdown(false);break;
     }
 }
+#include "dock_checks.hpp"
 int check(){
     int failures=0;
     auto expect=[&](bool ok,wstring name){appendLog((ok?L"PASS ":L"FAIL ")+name);if(!ok)failures++;};
@@ -530,7 +582,7 @@ int check(){
       {L"notepad.exe",L"记事本",{},true},{L"wechat.exe",L"微信",{},true},{L"code.exe",L"Code",{},false}};
     layoutDock();
     Canvas c(dockRect.right-dockRect.left,70,1);drawDock(c);
-    expect(c.png(stateDir+L"\\dock.png")&&dockHit(31)==0,L"dock paint and hit test");
+    expect(c.png(stateDir+L"\\dock.png")&&dockHit(31,33)==0,L"dock paint and hit test");
     bool used=gpu&&gpu->update(c);
     appendLog(used?L"DirectComposition device + upload OK":L"Layered dock fallback");
     Canvas t(1536,28,1);drawBar(t);
@@ -572,6 +624,7 @@ int check(){
     expect(recovery.start(),L"isolated recovery watcher ready");
     expect(recoverTray()&&recoverTray()&&!session.number(L"active",1),L"repeat simulated restore");
     recovery.stop();session.erase();
+    checkDockInput(expect);
     settings.erase();return failures?2:0;
 }
 int runMain(){
@@ -582,7 +635,8 @@ int runMain(){
     probing=mode==L"--probe-shell";
     bool test=mode==L"--selftest";
     bool fakeCrash=mode==L"--test-crash";
-    if(!paths(test||fakeCrash||mode==L"--test-guard"||measuring))return 2;
+    sandboxPreview=mode==L"--test-preview";
+    if(!paths(test||fakeCrash||mode==L"--test-guard"||measuring||sandboxPreview))return 2;
     if(testing)SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
     if(mode==L"--guard"||mode==L"--test-guard")return guardian(pid);
     if(fakeCrash){
@@ -609,13 +663,18 @@ int runMain(){
         if(restored)before.erase();
         return restored?(ok?0:6):7;
     }
+    if(mode==L"--startup"){
+        opt.load();
+        if(first||!startupRequested())return 0;
+    }
     if(!testing&&first){
         PostMessageW(first,mode==L"--restore"?msgRestore:mode==L"--quit"?msgQuit:msgSettings,0,0);return 0;
     }
     if(mode==L"--quit")return 0;
     if(!testing&&exists(session.path)&&!recoverTray())return 3;
     if(mode==L"--restore"){
-        bool ok=applyCursor(true)&&restoreDesktop();
+        bool stopped=setDesktopIntent(false);
+        bool ok=applyCursor(true)&&restoreDesktop()&&stopped;
         if(!ok)MessageBoxW(nullptr,L"有设置未能还原，已保留备份。",L"Aurora",MB_ICONWARNING);
         return ok?0:1;
     }
@@ -640,7 +699,8 @@ int runMain(){
         if(!recovery.start())return 5;
         apps=groups();layoutDock();paintDock();hideDock(true);
         SetTimer(host,testTimer,pid?pid*1000:1200000,nullptr);
-    }else if(mode==L"--apply"){runAction(applyDesktop);if(!active)showCenter(5);}
+    }else if(mode==L"--startup")SetTimer(host,startupTimer,500,nullptr);
+    else if(mode==L"--apply"){runAction(applyDesktop);if(!active)showCenter(5);}
     else{
         showCenter();showDock();
         SetTimer(host,hideTimer,2500,nullptr);
@@ -650,8 +710,8 @@ int runMain(){
     stopWindows();return failedChecks?7:int(msg.wParam);
 }
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int){
-    CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+    if(FAILED(OleInitialize(nullptr)))return 4;
     int result=runMain();
-    thumbnails.clear();writer.reset();d2d.reset();wic.reset();CoUninitialize();
+    thumbnails.clear();writer.reset();d2d.reset();wic.reset();OleUninitialize();
     return result;
 }

@@ -4,7 +4,7 @@ constexpr int cw=688,ch=506;
 enum Cmd {
     exitApp=100,applyDesktop,leaveDesktop,restoreAll,openFolder,setCity,refreshCity,openLock,pickWall,showTrayCmd,openStart,
     toggleLogo,togglePreviews,togglePeek,toggleCursor,toggleLock,closeSettings,minimizeSettings,zoomSettings,toggleMode,
-    nextPage=140,selectMode=150,selectAccent=160,wallChoice=180,tune=200,pinFile=230
+    nextPage=140,selectMode=150,selectAccent=160,wallChoice=180,tune=200,pinFile=230,presetChoice=240,toggleStartup=250
 };
 struct Hit {Box box;int id;};
 vector<Hit> hits;
@@ -68,21 +68,23 @@ void drawCenter(Canvas& c){
         for(int i=0;i<2;i++){
             float x=40+i*310;
             bool chosen=i==opt.dark;
-            Box r{x,140,298,145};hit(r,selectMode+i);
+            Box r{x,138,298,125};hit(r,selectMode+i);
             c.round(r,12,chosen?selected:sheet);
-            if(!c.photo(opt.walls[i],{x+6,146,286,105},8)){
-                c.round({x+6,146,286,105},8,i?0x223357:0x91c4ed);
-                c.glyph(i?0xe708:0xe706,{x,146,298,105},35,0xffffff);
+            if(!c.photo(opt.walls[i],{x+6,144,286,86},8)){
+                c.round({x+6,144,286,86},8,i?0x223357:0x91c4ed);
+                c.glyph(i?0xe708:0xe706,{x,144,298,86},35,0xffffff);
             }
-            c.text(i?L"深色":L"浅色",{x,251,298,33},14,chosen?0xffffff:ink,600,1);
+            c.text(i?L"深色":L"浅色",{x,230,298,33},14,chosen?0xffffff:ink,600,1);
         }
-        heading(298,L"强调色");
+        heading(266,L"强调色");
         for(int i=0;i<8;i++){
             float x=42+i*48;
-            c.round({x,333,33,33},17,accents[i]);hit({x-3,330,40,40},selectAccent+i);
-            if(i==opt.accent)c.glyph(0xe73e,{x,333,33,33},16,0xffffff);
+            c.round({x,298,33,33},17,accents[i]);hit({x-3,295,40,40},selectAccent+i);
+            if(i==opt.accent)c.glyph(0xe73e,{x,298,33,33},16,0xffffff);
         }
-        row(385,L"Bibata Modern Ice 指针",L"启用桌面后生效，退出时重新载入系统指针。",toggleCursor,opt.cursor);
+        row(339,L"Bibata Modern Ice 指针",L"启用桌面后生效，退出时重新载入系统指针。",toggleCursor,opt.cursor);
+        row(398,L"开机自启动",opt.enabled?L"登录 Windows 后自动启用 Aurora 桌面，不弹出设置。":
+            L"启用桌面后生效，返回预览或一键还原后暂停。",toggleStartup,opt.autostart);
     }else if(page==1){
         heading(110,L"半透明顶栏");
         row(143,L"左侧入口",L"打开 Windows 开始菜单。",toggleLogo,opt.logo);
@@ -96,14 +98,23 @@ void drawCenter(Canvas& c){
         c.text(weather.process?L"正在更新…":cache.get(L"time")+(cache.number(L"offline",0)?L"   离线缓存":L"   每 30 分钟更新"),{56,401,410,22},12,secondary);
         button({442,351,90,34},L"选择城市",setCity,true);button({542,351,90,34},L"刷新",refreshCity);
     }else if(page==2){
-        row(112,L"窗口预览",L"悬停运行中的应用，显示各窗口的实时缩略图。",togglePreviews,opt.previews);
-        step(171,L"预览延迟",opt.delay,L" ms",2);
-        step(217,L"预览淡入时间",opt.animation,L" ms",3);
-        row(267,L"窗口透视  ·  Peek",L"悬停缩略图预览完整窗口，保留当前应用的焦点。",togglePeek,opt.peek);
-        step(326,L"透视延迟",opt.peekDelay,L" ms",4);
-        step(372,L"其他窗口可见度",opt.peekOpacity,L"%",5);
-        c.text(L"右键单击图标可固定应用，图标过多时用滚轮切换。",{44,418,460,25},12,secondary);
-        button({532,416,116,29},L"添加应用",pinFile);
+        row(101,L"窗口预览",L"悬停运行中的应用，显示各窗口的实时缩略图。",togglePreviews,opt.previews);
+        int preset=opt.preset();
+        c.text(L"悬停速度",{56,156,120,34},13,ink,600);
+        for(int i=0;i<3;i++){
+            const wchar_t* names[]={L"快速",L"标准",L"舒缓"};
+            button({192+i*118.f,159,110,29},names[i],presetChoice+i,i==preset);
+        }
+        c.text(preset<0?L"自定义":L"",{548,156,84,34},12,secondary,500,1);
+        step(192,L"预览延迟",opt.delay,L" ms",2);
+        step(236,L"预览淡入时间",opt.animation,L" ms",3);
+        row(280,L"窗口透视  ·  Peek",opt.previews?L"悬停缩略图预览完整窗口，保留当前应用的焦点。":
+            L"开启窗口预览后可用，原有透视设置将保留。",togglePeek,opt.previews&&opt.peek);
+        if(!opt.previews)hits.pop_back();
+        step(337,L"透视延迟",opt.peekDelay,L" ms",4);
+        step(381,L"其他窗口可见度",opt.peekOpacity,L"%",5);
+        c.text(L"拖入应用即可固定，拖动排序，向上拖出可移除。",{44,425,468,25},12,secondary);
+        button({532,425,116,27},L"添加应用",pinFile);
     }else if(page==3){
         heading(110,opt.dark?L"深色模式壁纸":L"浅色模式壁纸");
         button({531,105,114,32},L"选择本地图片",pickWall);
@@ -132,8 +143,9 @@ void drawCenter(Canvas& c){
         heading(110,L"桌面与系统设置");
         c.round({40,146,608,129},12,sheet);
         c.text(active?L"正在使用 Aurora 桌面":L"预览模式",{57,156,560,31},16,ink,600);
-        c.text(L"退出将恢复任务栏、工作区与指针。已应用的壁纸将保留。",{57,192,575,24},13,secondary);
-        c.text(L"一键还原会撤销 Aurora 应用的个性化设置，保留你之后的修改。",{57,222,575,24},13,secondary);
+        c.text(opt.enabled&&opt.autostart?L"退出将恢复任务栏、工作区与指针，下次登录仍会自动启用。":
+               L"退出将恢复任务栏、工作区与指针。已应用的壁纸将保留。",{57,192,575,24},13,secondary);
+        c.text(L"一键还原会暂停自启动，撤销 Aurora 的个性化设置并保留后续修改。",{57,222,575,24},13,secondary);
         button({40,293,174,41},L"一键还原并退出",restoreAll,true);
         button({224,293,150,41},L"打开备份目录",openFolder);
         button({384,293,132,41},L"退出 Aurora",exitApp);
@@ -168,8 +180,8 @@ wstring chooseFile(bool program){
     wchar_t file[4096]{};
     OPENFILENAMEW of{sizeof(of)};
     of.hwndOwner=center;of.lpstrFile=file;of.nMaxFile=4096;
-    of.lpstrFilter=program?L"Windows 程序\0*.exe\0\0":L"图片\0*.jpg;*.jpeg;*.png;*.bmp\0\0";
-    of.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+    of.lpstrFilter=program?L"Windows 程序和快捷方式\0*.exe;*.lnk\0\0":L"图片\0*.jpg;*.jpeg;*.png;*.bmp\0\0";
+    of.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|(program?OFN_NODEREFERENCELINKS:0);
     return GetOpenFileNameW(&of)?file:L"";
 }
 INT_PTR CALLBACK cityDialog(HWND w,UINT msg,WPARAM wp,LPARAM){

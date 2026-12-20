@@ -41,13 +41,45 @@ struct Group{
     wstring path,name;
     vector<HWND> windows;
     bool fixed=false;
+    wstring args,work;
+    Launcher launcher()const{return {path,args,work,name};}
+    bool pinnable()const{return !path.empty()&&leaf(lower(path))!=L"applicationframehost.exe";}
+    void launch()const{
+        if(!path.empty())ShellExecuteW(nullptr,L"open",path.c_str(),args.empty()?nullptr:args.c_str(),
+                                      work.empty()?nullptr:work.c_str(),SW_SHOWNORMAL);
+    }
 };
-wstring explorerPath(){
-    wchar_t path[MAX_PATH]{}; GetWindowsDirectoryW(path,MAX_PATH);return wstring(path)+L"\\explorer.exe";
+bool launcherFromFile(const wstring& file,Launcher& app){
+    auto ext=lower(PathFindExtensionW(file.c_str()));
+    app={file,L"",L"",leaf(file)};
+    if(ext==L".lnk"){
+        Com<IShellLinkW> link;Com<IPersistFile> data;
+        if(FAILED(CoCreateInstance(CLSID_ShellLink,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(link.put())))||
+           FAILED(link->QueryInterface(IID_PPV_ARGS(data.put())))||FAILED(data->Load(file.c_str(),STGM_READ)))return false;
+        wchar_t target[4096]{},args[4096]{},work[4096]{};
+        if(link->GetPath(target,4096,nullptr,0)!=S_OK||FAILED(link->GetArguments(args,4096))||
+           FAILED(link->GetWorkingDirectory(work,4096))||wcslen(args)>=4094)return false;
+        app={target,args,work,leaf(file).substr(0,leaf(file).size()-4)};
+    }
+    return lower(PathFindExtensionW(app.path.c_str()))==L".exe"&&
+           !(GetFileAttributesW(app.path.c_str())&FILE_ATTRIBUTE_DIRECTORY);
 }
+vector<Group> pinnedGroups(){
+    vector<Group> result;
+    for(auto& pin:opt.pins)result.push_back({pin.path,pin.name.empty()?leaf(pin.path):pin.name,{},true,pin.args,pin.work});
+    return result;
+}
+// Do not let pin order decide which launcher gets a window.
+bool attachWindow(vector<Group>& list,const wstring& path,HWND window){
+    if(path.empty()||leaf(lower(path))==L"applicationframehost.exe")return false;
+    bool found=false;
+    auto key=lower(path);
+    for(auto& group:list)if(lower(group.path)==key){group.windows.push_back(window);found=true;}
+    return found;
+}
+vector<wstring> temporaryOrder;
 vector<Group> groups(){
-    vector<Group> items={{explorerPath(),L"文件",{},true}};
-    for(auto &pin:opt.pins)items.push_back({pin,leaf(pin),{},true});
+    auto items=pinnedGroups();
     EnumWindows([](HWND w,LPARAM data)->BOOL{
         if(!IsWindowVisible(w)||processOf(w)==GetCurrentProcessId())return TRUE;
         LONG_PTR ex=GetWindowLongPtrW(w,GWL_EXSTYLE);
@@ -61,12 +93,13 @@ vector<Group> groups(){
         auto key=lower(path);
         if(leaf(key)==L"explorer.exe"&&c!=L"CabinetWClass"&&c!=L"ExploreWClass")return TRUE;
         auto& list=*reinterpret_cast<vector<Group>*>(data);
-        if(!key.empty()&&leaf(key)!=L"applicationframehost.exe"){
-            for(auto& group:list)if(lower(group.path)==key){group.windows.push_back(w);return TRUE;}
-        }
+        if(attachWindow(list,path,w))return TRUE;
         list.push_back({path,caption(w),{w},false});
         return TRUE;
     },(LPARAM)&items);
+    auto rank=[](const Group& g){return std::find(temporaryOrder.begin(),temporaryOrder.end(),g.path);};
+    if(!temporaryOrder.empty())std::stable_sort(items.begin()+opt.pins.size(),items.end(),
+        [&](const Group& a,const Group& b){return rank(a)<rank(b);});
     return items;
 }
 void activateWindow(HWND w){
