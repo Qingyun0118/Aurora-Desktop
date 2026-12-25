@@ -1,6 +1,12 @@
-# Aurora Desktop v1.2.2 · Windows x64
+# Aurora Desktop v1.2.3 · Windows x64
 
 轻量化 Windows 11 桌面主题与交互工具，提供半透明顶栏、悬浮 Dock、窗口预览和透视、桌面分区以及深浅色主题联动。使用原生 C++、Win32、Direct2D 与 DWM 缩略图，支持一键还原与异常退出保护。
+
+## v1.2.3 更新
+
+- 修复托盘代理拦截 `SHAppBarMessage` 共享内存导致主屏顶栏工作区未预留（`rcWork.top == 0`）的问题，同时支持将第三方应用的 AppBar 消息完整重封送给 Explorer。
+- 修复应用窗口最大化后被误判为全屏导致顶部状态栏过一会自动消失、且缩小后需点击空白桌面才能恢复的问题；增加 `ABN_FULLSCREENAPP`、窗口移动/最小化事件监听与工作区自动自愈。
+- 修复部分应用（如截图工具等记住屏幕坐标的窗口）打开时顶部直接进入顶栏下方导致标题栏按钮无法点击的问题，自动将主屏普通窗口移至顶栏下方并在必要时适配高度。
 
 ## v1.2.2 更新
 
@@ -32,7 +38,7 @@
 
 ## 快速上手
 
-1. 升级时先从旧版菜单退出 Aurora。解压发布包 `Aurora-Desktop-Windows-x64-v1.2.2.zip` 到长期保留的本地目录（请保持 `Aurora.exe`、`AuroraHelper.exe` 与 `media/` 目录同级）。
+1. 升级时先从旧版菜单退出 Aurora。解压发布包 `Aurora-Desktop-Windows-x64-v1.2.3.zip` 到长期保留的本地目录（请保持 `Aurora.exe`、`AuroraHelper.exe` 与 `media/` 目录同级）。
 2. 双击运行 `Aurora.exe`：
    - 默认以**预览模式**启动（不隐藏 Windows 原生任务栏），自动打开中文外观设置窗口并展示顶栏与 Dock。
    - 在设置窗口右下角点击 **「启用 Aurora 桌面」** 即可接管底部任务栏并应用深浅色壁纸、锁屏与指针联动。
@@ -118,7 +124,7 @@
 构建环境需要 Windows x64、CMake 3.18+、MinGW-w64（或 MSVC）及 Windows 内置 `csc.exe`；首次拉取/转换素材需 `curl.exe`、`tar.exe` 与 Node.js (`sharp`)。
 
 ```powershell
-# 完整构建、运行自测并生成发布包 build\release\Aurora-Desktop-Windows-x64-v1.2.2.zip
+# 完整构建、运行自测并生成发布包 build\release\Aurora-Desktop-Windows-x64-v1.2.3.zip
 powershell -ExecutionPolicy Bypass -File windows\build.ps1
 
 # 使用已有 build\media 离线构建

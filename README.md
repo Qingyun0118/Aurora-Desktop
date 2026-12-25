@@ -9,7 +9,7 @@
 
 **English** | [简体中文](README_zh.md)
 
-[**Download v1.2.2.1 for Windows 11 x64**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2.1/Aurora-Desktop-Windows-x64-v1.2.2.1.zip) · [Release notes](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.2.1) · [Windows guide (中文)](windows/README.md)
+[**Download v1.2.3 for Windows 11 x64**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.3/Aurora-Desktop-Windows-x64-v1.2.3.zip) · [Release notes](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.3) · [Windows guide (中文)](windows/README.md)
 
 ![Aurora Desktop Light Overview](docs/screenshots/light-desktop.png)
 
@@ -66,7 +66,7 @@
 
 ## Windows 11 Edition
 
-[Download the portable v1.2.2.1 ZIP (7.89 MiB)](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2.1/Aurora-Desktop-Windows-x64-v1.2.2.1.zip). Quit any previous version, extract the entire archive to a permanent folder and run `Aurora.exe` to preview the desktop. Select **启用 Aurora 桌面** to enable it. Your pinned apps and custom delays carry over.
+[Download the portable v1.2.3 ZIP (7.90 MiB)](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.3/Aurora-Desktop-Windows-x64-v1.2.3.zip). Quit any previous version, extract the entire archive to a permanent folder and run `Aurora.exe` to preview the desktop. Select **启用 Aurora 桌面** to enable it. Your pinned apps and custom delays carry over.
 
 <table>
   <tr>
@@ -101,7 +101,7 @@
   </tr>
 </table>
 
-### What's new in Windows v1.2.2 / v1.2.2.1
+### What's new in Windows v1.2.3
 
 <table>
   <tr>
@@ -121,6 +121,7 @@
 - **Desktop drawer** — Click the Dock 9-dot grid to search desktop items by name, Pinyin or initials, even when icons are hidden.
 - **Icon and memory use** — Windows and Linux share the new Aurora app icon. Windows reuses the Dock bitmap, releases idle icon caches and fixes a disappearing unassigned group.
 - **v1.2.2.1 fixes** — Apps launched from Aurora now spawn under `explorer.exe` via Shell COM so minimized-to-tray apps (e.g. WeChat) never fold under `Aurora Desktop` in Task Manager; eliminated a `TaskbarCreated` self-broadcast loop and elevated-window Z-order conflict that caused desktop icons/zones to flicker; and added automatic Z-order recovery for the tray proxy.
+- **v1.2.3 fixes** — Fixed the tray proxy intercepting `SHAppBarMessage` shared memory so the primary monitor top work area (`rcWork.top`) is reliably reserved and third-party AppBar requests are cleanly re-marshaled to Explorer; prevented maximized windows from being misclassified as fullscreen and added `ABN_FULLSCREENAPP` / move-size / minimize hooks so the top bar never vanishes on maximized apps; and automatically nudges normal app windows (such as Snipping Tool) whose titlebar opens under the top bar below it so window buttons stay clickable.
 
 ### Dock and sign-in options
 

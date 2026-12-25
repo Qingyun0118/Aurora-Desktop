@@ -9,7 +9,7 @@
 
 [English](README.md) | **简体中文**
 
-[**下载 Windows 11 x64 便携版 v1.2.2.1**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2.1/Aurora-Desktop-Windows-x64-v1.2.2.1.zip) · [更新说明](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.2.1) · [Windows 使用指南](windows/README.md)
+[**下载 Windows 11 x64 便携版 v1.2.3**](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.3/Aurora-Desktop-Windows-x64-v1.2.3.zip) · [更新说明](https://github.com/Qingyun0118/Aurora-Desktop/releases/tag/v1.2.3) · [Windows 使用指南](windows/README.md)
 
 ![Aurora Desktop 浅色桌面总览](docs/screenshots/light-desktop.png)
 
@@ -66,7 +66,7 @@
 
 ## Windows 11 轻量化原生版
 
-[下载 v1.2.2.1 便携 ZIP（7.89 MiB）](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.2.1/Aurora-Desktop-Windows-x64-v1.2.2.1.zip)。升级前先退出旧版。将整个压缩包解压到长期保留的目录，运行 `Aurora.exe` 即可预览，确认后点击「启用 Aurora 桌面」。原有固定应用和自定义延迟会保留。
+[下载 v1.2.3 便携 ZIP（7.90 MiB）](https://github.com/Qingyun0118/Aurora-Desktop/releases/download/v1.2.3/Aurora-Desktop-Windows-x64-v1.2.3.zip)。升级前先退出旧版。将整个压缩包解压到长期保留的目录，运行 `Aurora.exe` 即可预览，确认后点击「启用 Aurora 桌面」。原有固定应用和自定义延迟会保留。
 
 <table>
   <tr>
@@ -101,7 +101,7 @@
   </tr>
 </table>
 
-### Windows v1.2.2 / v1.2.2.1 新功能
+### Windows v1.2.3 更新
 
 <table>
   <tr>
@@ -121,6 +121,7 @@
 - **桌面抽屉**　点击 Dock 九宫格，支持按名称、拼音全拼或首字母搜索桌面项目，桌面图标隐藏时也能随时唤出。
 - **图标与内存优化**　Windows 和 Linux 共用全新极光 A 应用图标；Windows 版优化 Dock 绘制与闲置图标缓存释放，修复「待整理」分区偶尔消失的问题。
 - **v1.2.2.1 问题修复**　通过 Explorer Shell COM 启动应用，修复从 Aurora 启动的应用（如微信、阿伟云）最小化到托盘后在任务管理器中归并到 `Aurora Desktop` 下的问题；修复 `TaskbarCreated` 广播自激循环与高权限窗口（如任务管理器）导致的桌面原图标/收纳分区来回闪烁问题；增加托盘代理 Z-order 自动恢复机制。
+- **v1.2.3 问题修复**　修复托盘代理拦截 `SHAppBarMessage` 共享内存导致主屏顶栏工作区未预留的问题，并将第三方 AppBar 消息完整重封送给 Explorer；修复窗口最大化后被误判为全屏导致顶部状态栏过一会消失且缩小后需点空白桌面才恢复的问题；新增主屏普通窗口顶栏避让逻辑，修复部分应用（如截图工具）打开时顶部进入状态栏下方导致按钮无法点击的问题。
 
 ### Dock 与开机自启动
 

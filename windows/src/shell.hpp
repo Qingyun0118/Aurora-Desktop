@@ -42,12 +42,62 @@ RECT bounds(HWND w){
     if(FAILED(DwmGetWindowAttribute(w,DWMWA_EXTENDED_FRAME_BOUNDS,&r,sizeof r)))GetWindowRect(w,&r);
     return r;
 }
-bool fullscreen(HWND w,RECT screen){
-    if(!w||IsIconic(w)||processOf(w)==GetCurrentProcessId())return false;
-    auto c=classOf(w);
-    if(c==L"WorkerW"||c==L"Progman"||c==L"Shell_TrayWnd"||c==L"Shell_SecondaryTrayWnd")return false;
-    auto r=bounds(w);
+bool isFullscreenWindow(bool iconic,bool sameProcess,const wstring& cls,bool zoomed,LONG_PTR style,RECT r,RECT screen){
+    if(iconic||sameProcess)return false;
+    if(cls==L"WorkerW"||cls==L"Progman"||cls==L"Shell_TrayWnd"||cls==L"Shell_SecondaryTrayWnd")return false;
+    if(zoomed&&((style&WS_CAPTION)==WS_CAPTION||(style&WS_MAXIMIZEBOX))&&(style&WS_THICKFRAME))return false;
     return r.left<=screen.left&&r.top<=screen.top&&r.right>=screen.right&&r.bottom>=screen.bottom;
+}
+bool fullscreen(HWND w,RECT screen){
+    if(!w)return false;
+    return isFullscreenWindow(IsIconic(w)!=FALSE,processOf(w)==GetCurrentProcessId(),classOf(w),
+                              IsZoomed(w)!=FALSE,GetWindowLongPtrW(w,GWL_STYLE),bounds(w),screen);
+}
+bool clampedRectBelowBar(RECT win,RECT vis,RECT screen,RECT barRect,bool resizable,int minH,RECT& out,bool& resized){
+    if(IsRectEmpty(&barRect)||vis.right<=barRect.left||vis.left>=barRect.right)return false;
+    if(vis.top<screen.top-16||vis.top>=barRect.bottom)return false;
+    int dy=barRect.bottom-vis.top;
+    out=win;
+    out.top+=dy;
+    out.bottom+=dy;
+    resized=false;
+    if(resizable&&vis.bottom+dy>screen.bottom){
+        int frameH=max(0,int((win.bottom-win.top)-(vis.bottom-vis.top)));
+        int maxWinH=max(minH,int(screen.bottom-barRect.bottom)+frameH);
+        if(out.bottom-out.top>maxWinH){
+            out.bottom=out.top+maxWinH;
+            resized=true;
+        }
+    }
+    return true;
+}
+bool ensureBelowBar(HWND w,RECT screen,RECT barRect,int minH=120){
+    if(!w||!IsWindow(w)||!IsWindowVisible(w)||IsIconic(w)||IsZoomed(w))return false;
+    if(processOf(w)==GetCurrentProcessId())return false;
+    if(GetAsyncKeyState(VK_LBUTTON)&0x8000)return false;
+    if(GetAncestor(w,GA_ROOT)!=w||GetWindow(w,GW_OWNER)!=nullptr)return false;
+    auto c=classOf(w);
+    if(c==L"WorkerW"||c==L"Progman"||c==L"Shell_TrayWnd"||c==L"Shell_SecondaryTrayWnd"||
+       c==L"Shell_InputSwitchTopLevelWindow"||c==L"ApplicationManager_DesktopShellWindow")return false;
+    DWORD cloaked=0;
+    DwmGetWindowAttribute(w,DWMWA_CLOAKED,&cloaked,sizeof(cloaked));
+    if(cloaked)return false;
+    LONG_PTR style=GetWindowLongPtrW(w,GWL_STYLE),ex=GetWindowLongPtrW(w,GWL_EXSTYLE);
+    bool appChrome=(style&WS_CAPTION)==WS_CAPTION||(style&(WS_MINIMIZEBOX|WS_MAXIMIZEBOX))!=0;
+    if((style&WS_CHILD)||!appChrome||!GetWindowTextLengthW(w))return false;
+    if(ex&(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE))return false;
+    HMONITOR primary=MonitorFromPoint({screen.left,screen.top},MONITOR_DEFAULTTOPRIMARY);
+    if(MonitorFromWindow(w,MONITOR_DEFAULTTONEAREST)!=primary)return false;
+    RECT vis=bounds(w);
+    if(vis.right-vis.left<minH||vis.bottom-vis.top<minH)return false;
+    if(isFullscreenWindow(false,false,c,false,style,vis,screen))return false;
+    RECT win{};
+    if(!GetWindowRect(w,&win))return false;
+    RECT target{};
+    bool resized=false;
+    if(!clampedRectBelowBar(win,vis,screen,barRect,(style&WS_THICKFRAME)!=0,minH,target,resized))return false;
+    UINT flags=SWP_NOZORDER|SWP_NOACTIVATE|SWP_ASYNCWINDOWPOS|(resized?0u:SWP_NOSIZE);
+    return SetWindowPos(w,nullptr,target.left,target.top,target.right-target.left,target.bottom-target.top,flags)!=FALSE;
 }
 struct Group{
     wstring path,name;
@@ -226,13 +276,110 @@ bool applyCursor(bool restore,bool validate=false){
     }
     return true;
 }
+struct AppBarDataWire {
+    DWORD cbSize;
+    DWORD hWnd;
+    UINT uCallbackMessage;
+    UINT uEdge;
+    RECT rc;
+    LPARAM lParam;
+};
+static_assert(sizeof(AppBarDataWire)==0x28,"AppBarDataWire size");
+struct AppBarMsgWire {
+    AppBarDataWire abd;
+    DWORD dwMessage;
+    DWORD padding;
+    HANDLE hSharedMemory;
+    DWORD dwTargetProcessId;
+    DWORD padding2;
+};
+static_assert(sizeof(AppBarMsgWire)==0x40,"AppBarMsgWire size");
+
+struct ShSharedApi {
+    using AllocFn=HANDLE(WINAPI*)(const void*,DWORD,DWORD);
+    using LockFn=void*(WINAPI*)(HANDLE,DWORD);
+    using UnlockFn=BOOL(WINAPI*)(void*);
+    using FreeFn=BOOL(WINAPI*)(HANDLE,DWORD);
+    AllocFn alloc=nullptr;
+    LockFn lock=nullptr;
+    UnlockFn unlock=nullptr;
+    FreeFn free=nullptr;
+    ShSharedApi(){
+        HMODULE mod=GetModuleHandleW(L"shlwapi.dll");
+        if(!mod)mod=LoadLibraryW(L"shlwapi.dll");
+        if(!mod)return;
+        alloc=reinterpret_cast<AllocFn>(GetProcAddress(mod,"SHAllocShared"));
+        lock=reinterpret_cast<LockFn>(GetProcAddress(mod,"SHLockShared"));
+        unlock=reinterpret_cast<UnlockFn>(GetProcAddress(mod,"SHUnlockShared"));
+        free=reinterpret_cast<FreeFn>(GetProcAddress(mod,"SHFreeShared"));
+    }
+    bool ok()const{return alloc&&lock&&unlock&&free;}
+};
+inline const ShSharedApi& shShared(){
+    static const ShSharedApi api;
+    return api;
+}
+inline bool appBarNeedsShared(DWORD dwMessage){
+    return dwMessage==ABM_QUERYPOS||dwMessage==ABM_SETPOS||dwMessage==ABM_GETTASKBARPOS;
+}
+// Send AppBar messages directly to Explorer's real Shell_TrayWnd so Aurora's
+// own taskbar proxy never intercepts them or causes cross-thread re-entrancy.
+inline UINT_PTR sendAppBarDirect(DWORD dwMessage,APPBARDATA& data){
+    HWND real=tray();
+    if(!real)return SHAppBarMessage(dwMessage,&data);
+    DWORD targetPid=processOf(real);
+    const auto& sh=shShared();
+    bool needShared=appBarNeedsShared(dwMessage);
+    if(!targetPid||(needShared&&!sh.ok()))return SHAppBarMessage(dwMessage,&data);
+
+    AppBarMsgWire wire{};
+    wire.abd.cbSize=sizeof(AppBarDataWire);
+    wire.abd.hWnd=static_cast<DWORD>(reinterpret_cast<uintptr_t>(data.hWnd));
+    wire.abd.uCallbackMessage=data.uCallbackMessage;
+    wire.abd.uEdge=data.uEdge;
+    wire.abd.rc=data.rc;
+    wire.abd.lParam=data.lParam;
+    wire.dwMessage=dwMessage;
+    wire.dwTargetProcessId=targetPid;
+    if(needShared){
+        wire.hSharedMemory=sh.alloc(&wire.abd,sizeof(wire.abd),targetPid);
+        if(!wire.hSharedMemory)return 0;
+    }
+    if((dwMessage==ABM_NEW||dwMessage==ABM_REMOVE)&&data.hWnd&&data.uCallbackMessage){
+        ChangeWindowMessageFilterEx(data.hWnd,data.uCallbackMessage,
+            dwMessage==ABM_NEW?MSGFLT_ALLOW:MSGFLT_RESET,nullptr);
+    }
+
+    COPYDATASTRUCT cds{};
+    cds.dwData=0;cds.cbData=sizeof(wire);cds.lpData=&wire;
+    DWORD_PTR result=0;
+    BOOL sent=SendMessageTimeoutW(real,WM_COPYDATA,reinterpret_cast<WPARAM>(data.hWnd),
+        reinterpret_cast<LPARAM>(&cds),SMTO_NORMAL,4000,&result);
+    if(!sent)result=0;
+    if(wire.hSharedMemory){
+        if(sent){
+            if(void* ptr=sh.lock(wire.hSharedMemory,targetPid)){
+                AppBarDataWire out{};
+                std::memcpy(&out,ptr,sizeof(out));
+                data.hWnd=reinterpret_cast<HWND>(static_cast<uintptr_t>(out.hWnd));
+                data.uCallbackMessage=out.uCallbackMessage;
+                data.uEdge=out.uEdge;
+                data.rc=out.rc;
+                data.lParam=out.lParam;
+                sh.unlock(ptr);
+            }else result=0;
+        }
+        sh.free(wire.hSharedMemory,targetPid);
+    }
+    return UINT_PTR(result);
+}
 int trayFlags(){
     APPBARDATA ab{};ab.cbSize=sizeof(ab);ab.hWnd=tray();
-    return int(SHAppBarMessage(ABM_GETSTATE,&ab));
+    return int(sendAppBarDirect(ABM_GETSTATE,ab));
 }
 void setTrayFlags(int flags){
     APPBARDATA ab{};ab.cbSize=sizeof(ab);ab.hWnd=tray();ab.lParam=flags;
-    SHAppBarMessage(ABM_SETSTATE,&ab);
+    sendAppBarDirect(ABM_SETSTATE,ab);
 }
 void showTray(bool visible){
     HWND bar=tray();
@@ -299,25 +446,36 @@ struct Recovery {
         if(process){WaitForSingleObject(process,2000);CloseHandle(process);process=nullptr;}
     }
 } recovery;
+inline RECT primaryWorkArea(RECT fallback){
+    MONITORINFO mi{sizeof(mi)};
+    if(GetMonitorInfoW(MonitorFromPoint({fallback.left,fallback.top},MONITOR_DEFAULTTOPRIMARY),&mi))
+        return mi.rcWork;
+    return fallback;
+}
 struct Appbar {
     HWND hwnd=nullptr;
     UINT callback=WM_APP+31;
     bool registered=false;
     bool busy=false;
     RECT committed{};
-    RECT reserve(RECT screen,int height){
+    RECT reserve(RECT screen,int height,bool force=false){
         RECT wanted=screen;wanted.bottom=wanted.top+height;
         if(busy)return wanted;
         busy=true;
         APPBARDATA data{};data.cbSize=sizeof(data);data.hWnd=hwnd;
         data.uCallbackMessage=callback;data.uEdge=ABE_TOP;
-        if(!registered){committed={};registered=SHAppBarMessage(ABM_NEW,&data)!=0;}
+        if(!registered){committed={};registered=sendAppBarDirect(ABM_NEW,data)!=0;}
         if(registered){
-            data.rc=wanted;SHAppBarMessage(ABM_QUERYPOS,&data);
+            data.rc=wanted;sendAppBarDirect(ABM_QUERYPOS,data);
             data.rc.bottom=data.rc.top+height;
-            if(!EqualRect(&committed,&data.rc)){
-                SHAppBarMessage(ABM_SETPOS,&data);
-                committed=data.rc;
+            RECT work=primaryWorkArea(screen);
+            if(force||!EqualRect(&committed,&data.rc)||work.top<data.rc.bottom){
+                if(sendAppBarDirect(ABM_SETPOS,data)){
+                    RECT after=primaryWorkArea(screen);
+                    committed=after.top>=data.rc.bottom?data.rc:RECT{};
+                }else{
+                    committed={};
+                }
             }
             wanted=data.rc;
         }
@@ -326,6 +484,7 @@ struct Appbar {
     void remove(){
         if(!registered)return;
         registered=false;
-        APPBARDATA ab{};ab.cbSize=sizeof(ab);ab.hWnd=hwnd;SHAppBarMessage(ABM_REMOVE,&ab);
+        committed={};
+        APPBARDATA ab{};ab.cbSize=sizeof(ab);ab.hWnd=hwnd;sendAppBarDirect(ABM_REMOVE,ab);
     }
 } appbar;

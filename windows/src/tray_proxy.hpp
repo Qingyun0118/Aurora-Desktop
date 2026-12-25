@@ -253,6 +253,55 @@ inline bool dispatchDirect(const Entry& e, POINT screenPt, bool right, bool doub
     return ok;
 }
 
+// Re-marshal shell32!SHAppBarMessage WM_COPYDATA (dwData=0) so shared memory
+// handles targeted at Aurora's proxy Shell_TrayWnd are copied cleanly into
+// Explorer's process and back to the caller.
+inline bool forwardAppBarCopyData(const COPYDATASTRUCT& cds, WPARAM wp, DWORD selfPid,
+                                  DWORD targetPid,
+                                  const std::function<LRESULT(UINT, WPARAM, LPARAM)>& forward,
+                                  LRESULT& outResult,
+                                  bool forceRemarshal = false) {
+    if (cds.dwData != 0 || !cds.lpData || cds.cbData != sizeof(AppBarMsgWire) || !targetPid) return false;
+    AppBarMsgWire in{};
+    std::memcpy(&in, cds.lpData, sizeof(in));
+    AppBarMsgWire fwd = in;
+    fwd.dwTargetProcessId = targetPid;
+
+    if (!in.hSharedMemory || (!forceRemarshal && in.dwTargetProcessId == targetPid)) {
+        COPYDATASTRUCT fwdCds{0, sizeof(fwd), &fwd};
+        outResult = forward(WM_COPYDATA, wp, reinterpret_cast<LPARAM>(&fwdCds));
+        return true;
+    }
+
+    const auto& sh = shShared();
+    if (!sh.ok()) return false;
+    DWORD srcPid = in.dwTargetProcessId ? in.dwTargetProcessId : selfPid;
+    void* srcPtr = sh.lock(in.hSharedMemory, srcPid);
+    if (!srcPtr) {
+        outResult = 0;
+        return true;
+    }
+    HANDLE dstMem = sh.alloc(srcPtr, sizeof(AppBarDataWire), targetPid);
+    if (!dstMem) {
+        sh.unlock(srcPtr);
+        outResult = 0;
+        return true;
+    }
+    fwd.hSharedMemory = dstMem;
+    COPYDATASTRUCT fwdCds{0, sizeof(fwd), &fwd};
+    LRESULT res = forward(WM_COPYDATA, wp, reinterpret_cast<LPARAM>(&fwdCds));
+    if (void* dstPtr = sh.lock(dstMem, targetPid)) {
+        std::memcpy(srcPtr, dstPtr, sizeof(AppBarDataWire));
+        sh.unlock(dstPtr);
+    } else {
+        res = 0;
+    }
+    sh.free(dstMem, targetPid);
+    sh.unlock(srcPtr);
+    outResult = res;
+    return true;
+}
+
 class Host {
 public:
     static constexpr UINT kMsgStop = WM_APP + 201;
@@ -431,6 +480,18 @@ private:
         }
         if (msg == WM_COPYDATA) {
             auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lp);
+            if (cds && cds->dwData == 0 && cds->lpData && cds->cbData == sizeof(AppBarMsgWire)) {
+                HWND real = tray();
+                DWORD targetPid = real ? processOf(real) : 0;
+                LRESULT appBarResult = 0;
+                if (forwardAppBarCopyData(*cds, wp, GetCurrentProcessId(), targetPid,
+                        [this](UINT m, WPARAM wParam, LPARAM lParam) {
+                            return forwardToExplorer(m, wParam, lParam);
+                        },
+                        appBarResult)) {
+                    return appBarResult;
+                }
+            }
             if (cds && cds->dwData == 1 && cds->lpData && cds->cbData > 0) {
                 AcquireSRWLockExclusive(&lock_);
                 bool changed = applyWirePacket(entries_, cds->lpData, cds->cbData, wicLocal_.p, true);

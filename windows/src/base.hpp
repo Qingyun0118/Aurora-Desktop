@@ -31,6 +31,7 @@
 #include <functional>
 #include <utility>
 #include <cstdint>
+#include <cstring>
 
 using std::wstring;
 using std::vector;
@@ -290,4 +291,4 @@ const wchar_t* const labels[]={L"海上列车",L"田野与积云",L"云中城堡
 wstring gallery(int i){return media+L"\\wallpapers\\"+scenes[i]+L".jpg";}
 unsigned accent(){return accents[opt.accent];}
 constexpr wchar_t hostClass[]=L"AuroraDesktop.Controller.1";
-constexpr UINT msgQuit=WM_APP+1,msgRestore=WM_APP+2,msgSettings=WM_APP+3,msgRefresh=WM_APP+4,msgWeather=WM_APP+5;
+constexpr UINT msgQuit=WM_APP+1,msgRestore=WM_APP+2,msgSettings=WM_APP+3,msgRefresh=WM_APP+4,msgWeather=WM_APP+5,msgClamp=WM_APP+6;

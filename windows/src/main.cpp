@@ -5,10 +5,11 @@
 
 constexpr int showSettingsId=1,quitId=2;
 UINT taskbarCreated=0;
-HWINEVENTHOOK foregroundHook,visibilityHook;
+HWINEVENTHOOK foregroundHook,visibilityHook,moveSizeHook,minimizeHook;
 bool appbarBusy=false,probing=false,sandboxPreview=false;
 bool probeDesktop=false,probeIconsHidden=false,probeCaptured=false;
-constexpr UINT_PTR startupTimer=13;
+constexpr UINT_PTR startupTimer=13,clampTimer=15;
+HWND lastForeground=nullptr;
 int startupRetries=0;
 RECT originalWork{};
 int originalFlags=0,probeStep=0,failedChecks=0,stableShows=0,traySamples=0;
@@ -87,6 +88,7 @@ bool leave(){
     refreshLayout();
     return result;
 }
+void clampOpenWindowsBelowBar();
 bool enter(){
     if(testing||!tray()||!IsWindowVisible(tray())||!IsWindowVisible(bar)||!IsWindowVisible(edge)||!recovery.start())return false;
     active=true;
@@ -95,6 +97,7 @@ bool enter(){
     if(!appbar.registered||!IsWindowVisible(bar)||!IsWindowVisible(edge)||!(trayFlags()&ABS_AUTOHIDE)){
         leave();return false;
     }
+    clampOpenWindowsBelowBar();
     if(!probing)DesktopControl::enter();
     return true;
 }
@@ -293,23 +296,77 @@ void clickDock(int idx,bool right){
         if(GetForegroundWindow()==w)ShowWindowAsync(w,SW_MINIMIZE);else activateWindow(w);
     }
 }
+void clampWindowBelowBar(HWND w){
+    if(active&&!blocked&&!locked&&!stopping&&!testing&&!probing&&bar&&IsWindowVisible(bar))
+        ensureBelowBar(w,screen,barRect,px(120));
+}
+void clampOpenWindowsBelowBar(){
+    if(!active||blocked||locked||stopping||testing||probing||!bar||!IsWindowVisible(bar))return;
+    EnumWindows([](HWND w,LPARAM)->BOOL{
+        ensureBelowBar(w,screen,barRect,px(120));
+        return TRUE;
+    },0);
+}
+void ensureWorkArea(){
+    if(!active||blocked||locked||stopping||appbarBusy||appbar.busy||!bar||!IsWindowVisible(bar)||!tray())return;
+    RECT work=primaryWorkArea(screen);
+    if(work.top>=barRect.bottom)return;
+    RECT current=barRect;
+    barRect=appbar.reserve(screen,px(28),true);
+    if(!EqualRect(&current,&barRect)){
+        moveTo(bar,barRect);paintBar();
+        TrayIcons::syncState();DesktopControl::render();
+    }
+}
+void syncFullscreen(){
+    if(locked||stopping)return;
+    bool full=fullscreen(GetForegroundWindow(),screen);
+    if(full!=blocked){blocked=full;refreshLayout();}
+}
 void updateInputMethod(){
     if(!locked&&!blocked&&!stopping&&IsWindowVisible(bar)&&InputMethod::current.update())paintBar();
 }
 void onForeground(){
-    bool full=fullscreen(GetForegroundWindow(),screen);
+    HWND fg=GetForegroundWindow();
+    bool full=fullscreen(fg,screen);
     if(full!=blocked){blocked=full;refreshLayout();}
+    ensureWorkArea();
+    if(active&&!blocked&&!locked&&!stopping&&bar&&IsWindowVisible(bar)){
+        clampWindowBelowBar(fg);
+        if(fg&&fg!=lastForeground){
+            lastForeground=fg;
+            SetTimer(host,clampTimer,160,nullptr);
+        }
+    }
     updateInputMethod();
     if(active&&!locked&&bool(IsWindowVisible(tray()))!=revealed)showTray(revealed);
 }
-void CALLBACK onSystemEvent(HWINEVENTHOOK,DWORD event,HWND w,LONG id,LONG,DWORD,DWORD){
-    if(!w||stopping||id!=OBJID_WINDOW)return;
-    if(event==EVENT_SYSTEM_FOREGROUND||(active&&(event==EVENT_OBJECT_SHOW||event==EVENT_OBJECT_HIDE)&&w==tray()))
+void CALLBACK onSystemEvent(HWINEVENTHOOK,DWORD event,HWND w,LONG id,LONG idChild,DWORD,DWORD){
+    if(!w||stopping||id!=OBJID_WINDOW||idChild!=CHILDID_SELF)return;
+    if(event==EVENT_SYSTEM_FOREGROUND||event==EVENT_SYSTEM_MOVESIZEEND||
+       event==EVENT_SYSTEM_MINIMIZESTART||event==EVENT_SYSTEM_MINIMIZEEND){
         PostMessageW(host,msgRefresh,0,0);
+        return;
+    }
+    if(active&&!locked){
+        if((event==EVENT_OBJECT_SHOW||event==EVENT_OBJECT_HIDE)&&w==tray()){
+            PostMessageW(host,msgRefresh,0,0);
+            return;
+        }
+        if(event==EVENT_OBJECT_SHOW&&!blocked&&!GetWindow(w,GW_OWNER)){
+            LONG_PTR st=GetWindowLongPtrW(w,GWL_STYLE);
+            if(!(st&WS_CHILD)&&((st&WS_CAPTION)==WS_CAPTION||(st&(WS_MINIMIZEBOX|WS_MAXIMIZEBOX))))
+                PostMessageW(host,msgClamp,0,reinterpret_cast<LPARAM>(w));
+        }
+    }
 }
 void tick(UINT_PTR id){
     switch(id){
-        case InputMethod::timer:updateInputMethod();break;
+        case InputMethod::timer:syncFullscreen();updateInputMethod();break;
+        case clampTimer:
+            KillTimer(host,clampTimer);
+            clampWindowBelowBar(GetForegroundWindow());
+            break;
         case startupTimer:
             if(!active&&startupRequested()&&!IsWindowVisible(center)){
                 // Explorer can still be starting when Windows processes the Run entry.
@@ -372,6 +429,7 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
             case msgRestore:shutdown(true);return 0;
             case msgSettings:showCenter();return 0;
             case msgRefresh:onForeground();return 0;
+            case msgClamp:clampWindowBelowBar(reinterpret_cast<HWND>(lp));return 0;
             case WM_HOTKEY:if(wp==quitId)shutdown(false);else showCenter();return 0;
             case WM_POWERBROADCAST:
                 if(wp==PBT_APMRESUMEAUTOMATIC)refreshLayout();
@@ -387,7 +445,7 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
         }
         if(taskbarCreated&&message==taskbarCreated){
             if(TrayIcons::ignoreSelfBroadcast())return 0;
-            appbar.registered=false;
+            appbar.registered=false;appbar.committed={};
             TrayIcons::explorerRestarted();
             if(!testing&&!probing){
                 DesktopItems::watch();
@@ -399,10 +457,16 @@ LRESULT CALLBACK procedure(HWND w,UINT message,WPARAM wp,LPARAM lp){
         }
     }
     if(w==bar&&bar){
-        if(message==appbar.callback&&wp==ABN_POSCHANGED&&!appbarBusy&&!appbar.busy&&active){
-            RECT current=barRect;barRect=appbar.reserve(screen,px(28));
-            if(!EqualRect(&current,&barRect)){moveTo(bar,barRect,!blocked&&!locked);paintBar();}
-            return 0;
+        if(message==appbar.callback&&!stopping){
+            if(wp==ABN_FULLSCREENAPP){
+                PostMessageW(host,msgRefresh,0,0);
+                return 0;
+            }
+            if(wp==ABN_POSCHANGED&&!appbarBusy&&!appbar.busy&&active){
+                RECT current=barRect;barRect=appbar.reserve(screen,px(28));
+                if(!EqualRect(&current,&barRect)){moveTo(bar,barRect,!blocked&&!locked);paintBar();}
+                return 0;
+            }
         }
         switch(message){
             case WM_RBUTTONUP:
@@ -557,7 +621,7 @@ bool startWindows(){
     popup=surface(L"Aurora Previews",non);roundedWindow(popup);
     dim=surface(L"Aurora Background",non|WS_EX_LAYERED|WS_EX_TRANSPARENT);
     peek=surface(L"Aurora Peek",non|WS_EX_TRANSPARENT);roundedWindow(peek);
-    center=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,L"AuroraDesktop.Visual.1",sandboxPreview?L"Aurora v1.2.2 · 测试预览":L"Aurora · 外观设置",
+    center=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,L"AuroraDesktop.Visual.1",sandboxPreview?L"Aurora v1.2.3 · 测试预览":L"Aurora · 外观设置",
         WS_POPUP|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_SYSMENU,0,0,cw,ch,nullptr,nullptr,wc.hInstance,nullptr);
     if(!host||!bar||!edge||!dock||!popup||!dim||!peek||!center)return false;
     taskbarCreated=RegisterWindowMessageW(L"TaskbarCreated");
@@ -567,12 +631,15 @@ bool startWindows(){
 }
 void stopWindows(){
     KillTimer(host,InputMethod::timer);
+    KillTimer(host,clampTimer);
     InputMethod::current.stop();
     TrayIcons::stop();
     DesktopControl::stop();
     revokeDrops();
     if(foregroundHook)UnhookWinEvent(foregroundHook);
     if(visibilityHook)UnhookWinEvent(visibilityHook);
+    if(moveSizeHook)UnhookWinEvent(moveSizeHook);
+    if(minimizeHook)UnhookWinEvent(minimizeHook);
     WTSUnRegisterSessionNotification(host);
     UnregisterHotKey(host,showSettingsId);UnregisterHotKey(host,quitId);
     for(auto h:{center,peek,dim,popup,dock,edge,bar,host})if(h)DestroyWindow(h);
@@ -653,6 +720,26 @@ int check(){
     settings.erase();opt=Options{};opt.load();
     expect(!groups().empty(),L"enumerate document windows");
     expect(!fullscreen(GetShellWindow(),{0,0,1600,900}),L"desktop excluded");
+    const RECT fullScreen{0,0,2560,1440},topBar{0,0,2560,35};
+    expect(!isFullscreenWindow(false,false,L"Chrome_WidgetWin_1",true,WS_OVERLAPPEDWINDOW|WS_MAXIMIZE,fullScreen,fullScreen),
+           L"maximized captioned window excluded from fullscreen");
+    expect(isFullscreenWindow(false,false,L"Chrome_WidgetWin_1",false,WS_POPUP|WS_VISIBLE,fullScreen,fullScreen),
+           L"borderless fullscreen window detected");
+    expect(!isFullscreenWindow(false,false,L"Chrome_WidgetWin_1",false,WS_POPUP|WS_VISIBLE,{-2560,-78,0,1362},fullScreen),
+           L"secondary monitor fullscreen does not block primary bar");
+    {
+        RECT out{};bool resized=false;
+        bool moved=clampedRectBelowBar({-7,0,1207,907},{0,0,1200,900},fullScreen,topBar,true,120,out,resized);
+        expect(moved&&!resized&&out.left==-7&&out.top==35&&out.bottom==942,L"window overlapping top bar nudged below bar");
+        moved=clampedRectBelowBar({100,0,1500,1447},{107,0,1493,1440},fullScreen,topBar,true,120,out,resized);
+        expect(moved&&resized&&out.top==35&&out.bottom==1447,L"tall resizable window clamped to work area height");
+        moved=clampedRectBelowBar({100,0,900,1440},{100,0,900,1440},fullScreen,topBar,false,120,out,resized);
+        expect(moved&&!resized&&out.top==35&&out.bottom==1475,L"fixed-size dialog nudged without distorting height");
+        expect(!clampedRectBelowBar({100,35,900,600},{100,35,900,600},fullScreen,topBar,true,120,out,resized),
+               L"window already below top bar untouched");
+        expect(!clampedRectBelowBar({-1800,0,-400,900},{-1800,0,-400,900},fullScreen,topBar,true,120,out,resized),
+               L"secondary monitor window untouched by top bar clamp");
+    }
     screen={0,0,1536,864};barRect={0,0,1536,28};dpi=1;
     status.online=true;status.battery=80;status.volume=30;
     for(int i=0;i<7;i++){
@@ -779,6 +866,8 @@ int runMain(){
     }
     WTSRegisterSessionNotification(host,NOTIFY_FOR_THIS_SESSION);
     foregroundHook=SetWinEventHook(EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND,nullptr,onSystemEvent,0,0,WINEVENT_OUTOFCONTEXT);
+    moveSizeHook=SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND,EVENT_SYSTEM_MOVESIZEEND,nullptr,onSystemEvent,0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
+    minimizeHook=SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART,EVENT_SYSTEM_MINIMIZEEND,nullptr,onSystemEvent,0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
     visibilityHook=SetWinEventHook(EVENT_OBJECT_SHOW,EVENT_OBJECT_HIDE,nullptr,onSystemEvent,0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
     SetTimer(host,clockTimer,15000,nullptr);
     if(!testing||sandboxPreview){

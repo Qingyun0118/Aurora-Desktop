@@ -678,5 +678,51 @@ template<class F>void check(F expect){
     liveAdmin.tip=L"Battery monitor";
     auto remaining=mergeWithProxy({},{power,liveAdmin});
     expect(remaining.size()==1&&remaining[0].tip==liveAdmin.tip,L"keep third party battery tools");
+
+    // AppBar WM_COPYDATA (dwData=0) shared-memory re-marshaling through proxy
+    const auto& sh=shShared();
+    if(sh.ok()){
+        DWORD selfPid=GetCurrentProcessId();
+        AppBarMsgWire wire{};
+        wire.abd.cbSize=sizeof(AppBarDataWire);
+        wire.abd.uEdge=ABE_TOP;
+        wire.abd.rc={0,0,2560,35};
+        wire.dwMessage=ABM_SETPOS;
+        wire.dwTargetProcessId=selfPid;
+        wire.hSharedMemory=sh.alloc(&wire.abd,sizeof(wire.abd),selfPid);
+        COPYDATASTRUCT cds{0,sizeof(wire),&wire};
+        LRESULT forwardedResult=0;
+        bool sawRemarshaledHandle=false;
+        bool handled=Proxy::forwardAppBarCopyData(cds,0,selfPid,selfPid,
+            [&](UINT m,WPARAM,LPARAM lp)->LRESULT{
+                if(m!=WM_COPYDATA)return 0;
+                auto* outCds=reinterpret_cast<const COPYDATASTRUCT*>(lp);
+                if(!outCds||outCds->dwData!=0||outCds->cbData!=sizeof(AppBarMsgWire))return 0;
+                auto* outWire=reinterpret_cast<const AppBarMsgWire*>(outCds->lpData);
+                sawRemarshaledHandle=outWire->hSharedMemory!=nullptr&&outWire->hSharedMemory!=wire.hSharedMemory;
+                if(void* p=sh.lock(outWire->hSharedMemory,outWire->dwTargetProcessId)){
+                    AppBarDataWire updated{};
+                    std::memcpy(&updated,p,sizeof(updated));
+                    updated.rc={0,35,2560,70};
+                    std::memcpy(p,&updated,sizeof(updated));
+                    sh.unlock(p);
+                    return 1;
+                }
+                return 0;
+            },forwardedResult,true);
+        RECT returnedRc{};
+        if(wire.hSharedMemory){
+            if(void* p=sh.lock(wire.hSharedMemory,selfPid)){
+                AppBarDataWire back{};
+                std::memcpy(&back,p,sizeof(back));
+                returnedRc=back.rc;
+                sh.unlock(p);
+            }
+            sh.free(wire.hSharedMemory,selfPid);
+        }
+        expect(handled&&forwardedResult==1&&sawRemarshaledHandle&&
+               returnedRc.left==0&&returnedRc.top==35&&returnedRc.right==2560&&returnedRc.bottom==70,
+               L"proxy remarshals AppBar shared memory across processes");
+    }
 }
 }

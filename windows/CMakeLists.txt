@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(AuroraDesktop VERSION 1.2.2.1 LANGUAGES CXX RC)
+project(AuroraDesktop VERSION 1.2.3 LANGUAGES CXX RC)
 if(NOT WIN32)
   message(FATAL_ERROR "Use a Windows x64 toolchain")
 endif()
